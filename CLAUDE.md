@@ -2149,6 +2149,7 @@ afuera, y se actualiza cuando cambia:
 | Confirmación de correo | **Encendida.** Quien se registra recibe un enlace y hasta que no lo abre no tiene sesión. Se apaga en Authentication → Sign In → Email si alguna vez estorba. |
 | Correo saliente | **Resend**, dominio `lapatoteca.cl` verificado (región Brasil). Los tres registros DNS los puso Resend solo, con el *Auto configure* de Vercel. La API key vive en Supabase → Authentication → SMTP, con usuario `resend` y remitente `hola@lapatoteca.cl`. |
 | Buscador de direcciones | Llave de Google Cloud con el correo de la empresa, restringida a los dominios de `lapatoteca.cl`, `*.vercel.app` y `localhost:3000`, y a Maps JavaScript API + Places API (New). |
+| Tablero de seguimiento | Artifact de claude.ai, privado de la cuenta de la dueña: `https://claude.ai/artifact/WKhMbkU5eDzjTRUvVtHUXm`. Resumen ejecutivo, matriz de roles por páginas y los ítems con su estado. Ver "El tablero de seguimiento". |
 
 Variables en Vercel (proyecto `lapatoteca`, Production y Preview):
 `NEXT_PUBLIC_ORIGEN_DATOS=supabase`, `NEXT_PUBLIC_SUPABASE_URL`,
@@ -2271,6 +2272,46 @@ con las quince (hasta `planes_y_dia_de_prueba`) el 22-10-2026, en la
 sesión que arregló las cancelaciones y cerró los planes y el día de prueba,
 y con las dieciséis (hasta `devolver_el_dia_de_prueba`) ese mismo día. Eso dice que las migraciones hacen lo que dicen en
 un Postgres limpio; si corrieron en producción lo dice la tabla.
+
+#### El tablero de seguimiento
+
+`https://claude.ai/artifact/WKhMbkU5eDzjTRUvVtHUXm` (30-11-2026). Es donde
+la dueña mira qué está listo, qué está pendiente y qué hay en el backlog, y
+donde marca lo que va haciendo. **No reemplaza a "Dónde quedamos"**: esto
+explica el porqué de cada cosa; el tablero lleva el estado.
+
+La guía es una **matriz de roles por páginas**: una fila por página de la
+app (más tres filas para lo que no es pantalla: base, publicación y
+mensajería) y una columna por rol —Visitante, Dueño, Equipo,
+Administración—. Cada celda cuenta sus ítems y filtra la lista. Esa
+estructura va escrita en la página; **una página nueva de la app hay que
+agregarla ahí** (`GRUPOS`, en el script) y republicar.
+
+Los ítems **no están en la página**: viven en la base del artifact, así que
+se actualizan sin republicar. Una sesión los lee y escribe con la
+herramienta `ArtifactData` y la dirección de arriba; la página se lee con
+`Artifact` (`action: "read"`). Solo funciona en sesiones de la misma cuenta
+de claude.ai: el artifact es privado.
+
+| Dónde | Qué guarda |
+|---|---|
+| `items/<id>` | `titulo`, `detalle`, `estado` (`listo`, `en_curso`, `pendiente`, `backlog`), `tipo` (`duena`, `decision`, `codigo`, `conversar`; vacío en lo listo), `paginas` y `roles` (listas de ids de la matriz), `ref` (el código de "Dónde quedamos": `C1`, `D3`…), `nota`, `orden`, `actualizado` (`AAAA-MM-DD`) |
+| `meta/resumen` | `corte` (la fecha del estado) y `parrafos` (el resumen ejecutivo) |
+
+Los ids de lo cargado el 30-11: `l01`–`l45` lo listo, y el resto con el
+código del backlog en minúscula (`a2`, `c1`, `d3`, `e4`…). Lo que la dueña
+agrega desde la página empieza con `m`.
+
+La regla, la misma que con las migraciones:
+
+- **Al terminar algo, se marca en el tablero** (`estado` y `actualizado`), y
+  si cambió el panorama se reescribe `meta/resumen` con su fecha.
+- **Antes de escribir, se lee.** La dueña cambia estados y deja notas desde
+  la página: cada escritura va con la `version` que se leyó, y una nota suya
+  no se pisa.
+- **Lo que ella marcó manda.** Si el tablero dice que algo de afuera ya se
+  hizo (una variable en Vercel, una migración corrida), es la mejor noticia
+  que una sesión va a tener de eso; se anota acá también.
 
 #### Dónde quedamos (11-11-2026)
 
