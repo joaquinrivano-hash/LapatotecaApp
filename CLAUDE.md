@@ -2512,8 +2512,10 @@ copiado acá.
    Sensitive, y Redeploy. Sin ella el cálculo de kilómetros del traslado
    está publicado pero inerte: el dueño los escribe a mano.
 6. **Plantilla "Reset Password" de Supabase** (Authentication → Emails) con
-   `{{ .TokenHash }}`. Va junto con C1: sin las dos cosas, "olvidé mi
-   contraseña" sigue fallando cuando el enlace se abre en otro aparato.
+   `{{ .TokenHash }}`. El código que la entiende está en producción desde
+   el 30-11, así que ya se puede cambiar; hasta que se cambie, "olvidé mi
+   contraseña" sigue fallando cuando el enlace se abre en otro aparato. El
+   cuerpo entero está en "Lo que falta hacer afuera".
 7. **Correr `20261026120000_ubicacion_del_fichaje` ANTES de que su código
    llegue a `main`.** Este punto decía "solo después", y estaba al revés:
    el propio archivo lo dice —con el código nuevo y sin las columnas,
@@ -2545,13 +2547,13 @@ copiado acá.
 
 1. **Pasar a `main` el fichaje con ubicación**, que es lo que queda en
    `pruebas`. Espera a A7: la migración va antes. El `token_hash` de
-   "olvidé mi contraseña" no depende de nada y **quedó separado el 30-11
-   para publicarse solo**, junto con los arreglos del día de prueba (D1 a
-   D3): están en la rama `claude/patoteca-project-access-vx3yhb`, con
-   `build`, `lint` y `test` verdes, **sin publicar** —a la sesión no le
-   dejaron empujar a `main`—. A6 (la plantilla) se hace DESPUÉS de que
-   eso esté en producción: con la plantilla nueva y el código viejo, el
-   enlace no abre. El `9846d0a` se publicó el 11-11.
+   "olvidé mi contraseña" no dependía de nada y **se publicó solo el
+   30-11**, junto con los arreglos del día de prueba (D1 a D3), con el
+   permiso de la dueña (`ee957e1`). Verificado desde afuera: a los 30
+   segundos `/ingresar/clave` pasó de "Este enlace ya no sirve" a "Llegaste
+   acá sin un enlace", y su JS trae `otro_navegador` y `sin_enlace`. Así
+   que A6 (la plantilla) **ya se puede hacer**. El `9846d0a` se publicó el
+   11-11.
 2. **El tablero cuenta lo devuelto como ingreso** (`panel.ts` suma
    `pago.monto` sin mirar el estado).
 3. **Tocar "Agendar servicio" dos veces crea dos servicios.** Ya no nacen
@@ -2576,10 +2578,10 @@ copiado acá.
 arreglar todavía; cada uno se comprobó con datos, no leyendo):
 
 1. ~~**La cola de veredicto no mira si el perro vino.**~~ — arreglado el
-   30-11 (sin publicar): el día de hoy entra cuando se marca la salida.
+   30-11, publicado: el día de hoy entra cuando se marca la salida.
 2. ~~**Toma el día equivocado si hubo una cancelación.**~~ — arreglado el
-   30-11 (sin publicar): vale la última jornada que no se canceló.
-3. ~~**"No llegó" no se puede marcar.**~~ — arreglado el 30-11 (sin publicar) para el
+   30-11, publicado: vale la última jornada que no se canceló.
+3. ~~**"No llegó" no se puede marcar.**~~ — arreglado el 30-11, publicado, para el
    día de prueba, desde la fila del veredicto (ver "Y alguien tiene que
    cerrarlo"). Un día de jardín normal al que el perro no llega sigue sin
    pantalla que lo marque.
