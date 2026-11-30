@@ -28,7 +28,11 @@ import {
   calcularPrecioJardin,
   type DevolucionJardin,
 } from "@/lib/rules/precio-jardin";
-import { elegirPlanParaUsar } from "@/lib/rules/planes";
+import {
+  elegirPlanParaUsar,
+  esDiaHabil,
+  planPorConfirmar,
+} from "@/lib/rules/planes";
 import { cotizarPaseo, cotizarSpa, cotizarTraslado } from "@/lib/rules/servicios";
 import type { RepositorioPatoteca } from "@/lib/repo/tipos";
 import { describirAviso, dejarAviso } from "@/lib/servicios/avisos";
@@ -226,6 +230,12 @@ export interface CotizacionJardin extends Disponibilidad {
   cotizacion: Cotizacion;
   /** Plan que cubriría el día, si tiene uno con saldo. */
   planDisponible: PlanComprado | null;
+  /**
+   * El plan que lo cubriría si ya estuviera pagado. Va aparte para que la
+   * pantalla pueda decir POR QUÉ ese día se cobra suelto: sin esto, quien
+   * compró su plan ayer ve un precio y cree que la compra no entró.
+   */
+  planEsperandoPago: PlanComprado | null;
   inicio: InstanteISO;
   fin: InstanteISO;
 }
@@ -258,6 +268,14 @@ export async function cotizarDiaJardin(
     entrada.fecha,
   );
 
+  const planEsperandoPago =
+    planDisponible || (NEGOCIO.planes.soloDiasHabiles && !esDiaHabil(entrada.fecha))
+      ? null
+      : (planes.find(
+          (p) =>
+            p.perroId === entrada.perroId && planPorConfirmar(p, entrada.fecha),
+        ) ?? null);
+
   const indicePerro = indiceDeSegundoPerro(delDia, perro.clienteId, perro.id);
 
   const cotizacion = calcularPrecioJardin({
@@ -281,6 +299,7 @@ export async function cotizarDiaJardin(
   return {
     cotizacion,
     planDisponible,
+    planEsperandoPago,
     inicio,
     fin,
     admision,

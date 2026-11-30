@@ -75,10 +75,43 @@ export function saldoPlan(plan: PlanComprado): number {
   return Math.max(0, plan.diasTotales - plan.diasUsados);
 }
 
-export function planVigente(plan: PlanComprado, fecha: FechaISO): boolean {
+/**
+ * El plan sigue en pie: no se cerró, le quedan días y no venció. No dice si
+ * se puede USAR —eso es `planVigente`—, dice si existe para ese día: es lo
+ * que se muestra en la cuenta del dueño y lo que una compra nueva cierra.
+ */
+export function planEnPie(plan: PlanComprado, fecha: FechaISO): boolean {
   if (plan.cerradoEn) return false;
   if (saldoPlan(plan) <= 0) return false;
   return diasEntre(fecha, plan.venceEn) >= 0;
+}
+
+/**
+ * El plan se puede usar ese día: está en pie Y ya se pagó.
+ *
+ * Un plan comprado nace con su cobro pendiente —no hay pasarela— y hasta el
+ * 30-11-2026 se podía usar desde ese mismo momento: un mes entero de jardín
+ * sin haber transferido. Ahora queda por confirmar hasta que Administración
+ * marca el pago, como la reserva de hotel con su abono.
+ *
+ * Va acá y no en cada pantalla a propósito: todo lo que pregunta "¿tiene
+ * plan?" —el día que se agenda, el ingreso sin reserva del equipo, el
+ * cliente activo— pasa por esta función, así que ninguno se salta la regla.
+ */
+export function planVigente(plan: PlanComprado, fecha: FechaISO): boolean {
+  return planEnPie(plan, fecha) && !plan.porConfirmar;
+}
+
+/**
+ * Lo que se le dice a quien intenta usar un plan sin pagar. La misma frase
+ * la devuelve `agendar_dia_con_plan` en la base.
+ */
+export const MENSAJE_PLAN_POR_CONFIRMAR =
+  "Ese plan está por confirmar: se activa cuando recibamos el pago.";
+
+/** En pie y esperando el pago: lo que el dueño ve como "por confirmar". */
+export function planPorConfirmar(plan: PlanComprado, fecha: FechaISO): boolean {
+  return planEnPie(plan, fecha) && Boolean(plan.porConfirmar);
 }
 
 export function planesVigentes(
@@ -128,6 +161,8 @@ export interface DatosNuevoPlan {
   dias?: number;
   compradoEn: InstanteISO;
   suscripcionId?: ID;
+  /** Nace esperando el pago. Lo pide la compra del portal, no la renovación. */
+  porConfirmar?: boolean;
 }
 
 export function crearPlanComprado(args: DatosNuevoPlan): PlanComprado {
@@ -152,6 +187,7 @@ export function crearPlanComprado(args: DatosNuevoPlan): PlanComprado {
     venceEn,
     precio: precioDePlan(args.tipo, diasTotales),
     suscripcionId: args.suscripcionId,
+    ...(args.porConfirmar ? { porConfirmar: true } : {}),
   };
 }
 
@@ -173,8 +209,11 @@ export function comprarPlan(
   const plan = crearPlanComprado(args);
   const fecha = fechaISO(args.compradoEn);
 
+  // Se cierran los que están en pie, pagados o no: si solo se cerraran los
+  // usables, comprar dos veces sin pagar dejaría dos planes esperando, y al
+  // confirmarlos los días sí se acumularían.
   const cerrados = args.planesActuales
-    .filter((p) => p.perroId === args.perroId && planVigente(p, fecha))
+    .filter((p) => p.perroId === args.perroId && planEnPie(p, fecha))
     .map((p) => ({ ...p, cerradoEn: args.compradoEn }));
 
   const cotizacion = construirCotizacion([

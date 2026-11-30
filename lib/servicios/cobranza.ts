@@ -118,6 +118,17 @@ export async function marcarPagado(
     }
   }
 
+  // Y el pago es lo que activa el plan: comprado queda por confirmar, y
+  // recién acá se puede usar. En la nube lo hace también la base —el
+  // disparador `confirmar_el_plan_pagado`—, así que cuando se llega acá el
+  // plan ya viene confirmado y no hay nada que escribir.
+  if (pago.concepto === "plan" && pago.referenciaId) {
+    const plan = await repo.planes.obtener(pago.referenciaId);
+    if (plan?.porConfirmar) {
+      await repo.planes.actualizar(plan.id, { porConfirmar: false });
+    }
+  }
+
   return pago;
 }
 

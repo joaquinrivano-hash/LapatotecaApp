@@ -339,6 +339,17 @@ function DiaDeJardin({ perro }: { perro: Perro }) {
                 días.
               </p>
             )}
+            {/* Sin esto, quien compró su plan ayer ve un precio y cree que la
+                compra no entró. */}
+            {datos.planEsperandoPago && (
+              <p className="bg-secondary flex items-start gap-2 rounded-xl p-3 text-sm text-pretty">
+                <Ticket className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  Tu plan está por confirmar: se activa cuando recibamos el
+                  pago. Si reservas ahora, este día se cobra aparte.
+                </span>
+              </p>
+            )}
             <Desglose cotizacion={datos.cotizacion} />
             {!datos.planDisponible && datos.cotizacion.total > 0 && (
               <ComoPagar />
@@ -380,9 +391,17 @@ function ComprarPlan({ perro }: { perro: Perro }) {
           dias,
         }),
       );
-      toast.success("Plan activado", {
-        description: `Vence el ${formatearFecha(plan.venceEn)} y los días se usan de lunes a viernes. Te dejamos el cobro en tu cuenta para que lo transfieras.`,
-      });
+      // Con la base anterior a `plan_por_confirmar` el plan todavía nace
+      // activo: el aviso dice lo que pasó de verdad, no lo que debería.
+      if (plan.porConfirmar) {
+        toast.success("Plan reservado", {
+          description: `Se activa cuando recibamos tu pago: el cobro quedó en tu cuenta para que lo transfieras. Vale hasta el ${formatearFecha(plan.venceEn)}, de lunes a viernes.`,
+        });
+      } else {
+        toast.success("Plan activado", {
+          description: `Vence el ${formatearFecha(plan.venceEn)} y los días se usan de lunes a viernes. Te dejamos el cobro en tu cuenta para que lo transfieras.`,
+        });
+      }
     } catch (error) {
       avisarError(error);
     }

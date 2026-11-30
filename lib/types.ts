@@ -412,6 +412,13 @@ export interface PlanComprado {
   cerradoEn?: InstanteISO;
   /** Si vino de una suscripción recurrente que se recarga el día 1. */
   suscripcionId?: ID;
+  /**
+   * Comprado y todavía sin pagar: existe, pero no se puede usar. Se apaga
+   * cuando Administración marca pagado su cobro, igual que el abono confirma
+   * la reserva de hotel. Ausente es lo mismo que `false`: los planes de
+   * antes de este campo, y los que renueva la cuenta del día 1, valen ya.
+   */
+  porConfirmar?: boolean;
 }
 
 export type EstadoSuscripcion = "activa" | "pausada" | "cancelada";

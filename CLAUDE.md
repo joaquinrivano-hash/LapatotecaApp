@@ -95,6 +95,34 @@ El pase libre se modela con `diasTotales` igual a los días hábiles que le
 quedan al mes: es el máximo que se puede usar de verdad, y así el saldo, el
 consumo y los avisos de vencimiento funcionan igual que en cualquier plan.
 
+**Comprado no es activado** (30-11-2026, decidido por la dueña el 11-11).
+El plan nace con su cobro pendiente —no hay pasarela— y hasta acá se podía
+usar desde ese momento: un mes de jardín sin haber transferido. Ahora nace
+`porConfirmar` y se activa cuando Administración marca el cobro pagado,
+como la reserva de hotel con su abono.
+
+- La regla vive en `planVigente` (`lib/rules/planes.ts`), y no en cada
+  pantalla, a propósito: todo lo que pregunta "¿tiene plan?" —el día que se
+  agenda, el ingreso sin reserva del equipo, el cliente activo— pasa por
+  ahí. `planEnPie` es lo otro: que el plan exista para ese día, pagado o
+  no. Es lo que se muestra en Mi cuenta y lo que una compra nueva cierra.
+- **El dueño lo ve y sabe por qué.** Mi cuenta lo lista con "Por confirmar:
+  se activa cuando recibamos tu pago", y al reservar un día dice que el
+  plan espera el pago y que ese día se cobra aparte. Sin eso, quien compró
+  ayer ve un precio y cree que la compra no entró.
+- **Cambiar de plan antes de pagar anula el cobro del primero.** Nunca se
+  pudo usar, así que cobrarlo sería cobrar dos planes a quien pensó "mejor
+  diez días que cinco". Queda reembolsado en cero. El de un plan ya pagado
+  no se toca: comprar otro lo cierra, y esa plata entró.
+- **Lo activa la base**, con el disparador `confirmar_el_plan_pagado` sobre
+  `pagos`. Por eso la migración `plan_por_confirmar` no está acoplada: con
+  el código viejo, marcar el pago igual activa el plan; y el código nuevo
+  sin la migración se comporta como antes.
+- **Los planes que ya existían no cambian**, aunque su cobro esté
+  pendiente, y los que renueva la cuenta del día 1 tampoco nacen por
+  confirmar. Aplicarles la regla sería dejar a alguien sin plan a mitad de
+  mes; la línea para hacerlo igual está en el encabezado de la migración.
+
 ### Hotel
 
 - **$24.000 por bloque de 24h**, con **2 horas de tolerancia** en el check-out;
@@ -2372,6 +2400,7 @@ no tienen un orden que no rompa nada (ver más abajo): el código llegó a
 | `20261022170000_devolver_el_dia_de_prueba` | Redefine `cancelar_dia_de_prueba` para que lo ya pagado quede en "Por devolver". **No está acoplada**: sin ella el código nuevo funciona igual, con el comportamiento viejo (lo pagado no se devuelve), así que se puede correr después de publicar. Si alguna vez se vuelve a correr `cambios_de_agenda` suelto, hay que correr esta después | Corrida el 22-10-2026, confirmada con `pg_proc` |
 | `20261026120000_ubicacion_del_fichaje` | `turnos.entrada_ubicacion` y `turnos.salida_ubicacion`, dónde estaba el celular al fichar. **Va antes que su código**: con el código nuevo y sin estas columnas, fichar falla; al revés no rompe nada, porque el código viejo no las nombra | **Sin confirmar** |
 | `20261106120000_lo_que_el_dueno_no_se_salta` | Las funciones `agendar_dia_suelto`, `reservar_hotel` y `comprar_en_tienda`; el disparador `lo_que_cuida_la_casa` (admisión, cupo bajo candado, duplicados, horizonte); el dueño deja de insertar cobros, órdenes, suscripciones, días y reservas directo; `descontar_stock` solo para el equipo. **Va junto con su código, como `planes_y_dia_de_prueba`**: el código nuevo llama funciones que sin ella no existen, y el código viejo inserta directo lo que ella bloquea. Se corre la migración y se publica `main` en seguida, minutos y no días. **Se corrigió el 11-11, antes de correrla**: `reservar_hotel` ya no da el 10% por plan de jardín y cobra los paseos con la promo de tres. Si alguien alcanzó a correr la versión anterior, se vuelve a correr entera: es repetible | **Corrida el 11-11-2026**, la versión corregida, verificada desde afuera: sus tres funciones dan `401` |
+| `20261130120000_plan_por_confirmar` | `planes.por_confirmar`, `comprar_plan_de_jardin` y `agendar_dia_con_plan` redefinidas y el disparador `confirmar_el_plan_pagado`: el plan comprado no se usa hasta que su cobro se marca pagado. **No está acoplada** y puede ir antes o después de su código (ver "Planes de jardín"). Si alguna vez se vuelve a correr `planes_y_dia_de_prueba` suelto, hay que correr esta después: redefine sus dos funciones | **Sin confirmar** |
 | `20261105120000_traslado_y_paseos` | `servicios.con_regreso`, `servicios.cantidad` y `reservas_hotel.paseos_cortos_contratados`: el traslado de ida y vuelta, los paseos sueltos por cantidad y el paseo de 15 min del hotel. **No está acoplada**: sin ella, agendar un traslado con regreso, un pack de paseos o una reserva con paseo de 15 min falla al guardar (columna que no existe), pero todo lo demás sigue igual, así que se puede correr después de publicar | Corrida el 5-11-2026, verificada desde afuera: las tres columnas dan `401` |
 
 La regla de acá en adelante:
@@ -2538,10 +2567,10 @@ copiado acá.
    conviene. Revisar la tarjeta de planes de `/reservar` y la de la portada
    (va junto con el punto 4), con el tono de la marca: cálido, de tú, y
    hablándole de su perro, no de nuestra operación.
-7. **El plan nace por confirmar** (decidido el 11-11): hoy se puede usar
-   apenas se compra, con el cobro pendiente. Tiene que quedar como el
-   abono del hotel —se usa recién cuando Administración marca el pago—, en
-   la app y en `agendar_dia_con_plan`.
+7. ~~**El plan nace por confirmar**~~ — hecho el 30-11, en `pruebas`, con
+   su migración `20261130120000_plan_por_confirmar` (sin correr). Ver
+   "Planes de jardín". Falta que la dueña diga si la regla se aplica
+   también a los planes ya comprados y sin pagar: hoy no.
 
 **D. El día de prueba: lo que se encontró revisándolo el 11-11** (sin
 arreglar todavía; cada uno se comprobó con datos, no leyendo):

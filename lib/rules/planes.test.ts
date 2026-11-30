@@ -10,6 +10,8 @@ import {
   elegirPlanParaUsar,
   esDiaHabil,
   nombreDePlan,
+  planEnPie,
+  planPorConfirmar,
   planVigente,
   planesVigentes,
   precioDePlan,
@@ -197,5 +199,65 @@ describe("comprarPlan", () => {
 
   it("respeta el mínimo de días", () => {
     expect(plan(2).diasTotales).toBe(5);
+  });
+});
+
+/* Comprado no es activado: existe, se muestra y una compra nueva lo cierra,
+   pero no se usa hasta que se paga. */
+describe("plan por confirmar", () => {
+  const sinPagar: PlanComprado = { ...plan(), porConfirmar: true };
+
+  it("está en pie pero no vigente", () => {
+    expect(planEnPie(sinPagar, "2026-06-10")).toBe(true);
+    expect(planPorConfirmar(sinPagar, "2026-06-10")).toBe(true);
+    expect(planVigente(sinPagar, "2026-06-10")).toBe(false);
+  });
+
+  it("no se elige para cubrir un día", () => {
+    expect(elegirPlanParaUsar([sinPagar], "p1", "2026-06-10")).toBeNull();
+    expect(planesVigentes([sinPagar], "2026-06-10")).toEqual([]);
+  });
+
+  it("una vez pagado es un plan como cualquiera", () => {
+    const pagado = { ...sinPagar, porConfirmar: false };
+    expect(planVigente(pagado, "2026-06-10")).toBe(true);
+    expect(planPorConfirmar(pagado, "2026-06-10")).toBe(false);
+    expect(elegirPlanParaUsar([pagado], "p1", "2026-06-10")?.id).toBe("pl1");
+  });
+
+  it("vencido o cerrado ya no espera nada", () => {
+    expect(planPorConfirmar(sinPagar, "2026-07-01")).toBe(false);
+    expect(planPorConfirmar({ ...sinPagar, cerradoEn: COMPRA }, "2026-06-10")).toBe(false);
+  });
+
+  // La renovación del día 1 y el seed no lo piden: esos valen ya.
+  it("solo nace así si la compra lo pide", () => {
+    expect(plan().porConfirmar).toBeUndefined();
+    const { plan: nuevo } = comprarPlan({
+      id: "pl2",
+      clienteId: "c1",
+      perroId: "p1",
+      tipo: "dias",
+      dias: 5,
+      compradoEn: COMPRA,
+      porConfirmar: true,
+      planesActuales: [],
+    });
+    expect(nuevo.porConfirmar).toBe(true);
+  });
+
+  // Si solo cerrara los usables, comprar dos veces sin pagar dejaría dos
+  // planes esperando, y al confirmarlos los días se acumularían.
+  it("comprar otro también cierra el que estaba sin pagar", () => {
+    const { cerrados } = comprarPlan({
+      id: "pl2",
+      clienteId: "c1",
+      perroId: "p1",
+      tipo: "dias",
+      dias: 10,
+      compradoEn: instanteEnHora("2026-06-02", "10:00"),
+      planesActuales: [sinPagar],
+    });
+    expect(cerrados.map((p) => p.id)).toEqual(["pl1"]);
   });
 });

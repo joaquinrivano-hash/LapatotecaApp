@@ -26,6 +26,8 @@ import { indiceDeSegundoPerro } from "@/lib/rules/descuentos";
 import {
   comprarPlan,
   esDiaHabil,
+  MENSAJE_PLAN_POR_CONFIRMAR,
+  planPorConfirmar,
   planVigente,
 } from "@/lib/rules/planes";
 import { calcularPrecioHotel } from "@/lib/rules/precio-hotel";
@@ -128,6 +130,9 @@ export function crearAgendaLocal(repo: Colecciones): AgendaRepo {
     async agendarDiaConPlan(planId, horario, cotizacion, ahora) {
       const plan = await repo.planes.obtener(planId);
       if (!plan) throw new ErrorRepositorio("No existe ese plan.");
+      if (planPorConfirmar(plan, horario.fecha)) {
+        throw new ErrorRepositorio(MENSAJE_PLAN_POR_CONFIRMAR);
+      }
       if (!planVigente(plan, horario.fecha)) {
         throw new ErrorRepositorio("Ese plan ya no cubre ese día.");
       }
@@ -181,11 +186,34 @@ export function crearAgendaLocal(repo: Colecciones): AgendaRepo {
         tipo: compra.tipo,
         dias: compra.dias,
         compradoEn: ahora,
+        // Nace esperando el pago: se usa recién cuando se marca pagado.
+        porConfirmar: true,
         planesActuales: await repo.planes.porPerro(perroId),
       });
 
       // Los días no son acumulables: comprar uno nuevo cierra el anterior.
       if (cerrados.length > 0) await repo.planes.guardarVarios(cerrados);
+
+      // Y el que se cierra sin haberse pagado se lleva su cobro: nunca se
+      // pudo usar, así que cobrarlo sería cobrar dos planes a quien cambió
+      // de idea —"mejor diez días que cinco"— antes de transferir. Queda
+      // reembolsado en cero y no borrado, como toda anulación.
+      const sinPagar = new Set(
+        cerrados.filter((p) => p.porConfirmar).map((p) => p.id),
+      );
+      if (sinPagar.size > 0) {
+        const pagos = await repo.pagos.porCliente(perro.clienteId);
+        for (const pago of pagos) {
+          if (
+            pago.concepto === "plan" &&
+            pago.estado === "pendiente" &&
+            pago.referenciaId &&
+            sinPagar.has(pago.referenciaId)
+          ) {
+            await repo.pagos.actualizar(pago.id, { estado: "reembolsado", monto: 0 });
+          }
+        }
+      }
 
       const { id: _descartado, ...sinId } = plan;
       void _descartado;

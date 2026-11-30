@@ -12,6 +12,7 @@ import { useConsulta } from "@/lib/hooks/use-consulta";
 import {
   diasPerdidos,
   nombreDePlan,
+  planPorConfirmar,
   planVigente,
   saldoPlan,
 } from "@/lib/rules/planes";
@@ -50,6 +51,9 @@ export default function Planes() {
   const { planes, suscripciones, perros, clientes } = datos.datos;
 
   const vigentes = planes.filter((p) => planVigente(p, hoy));
+  // Comprados y sin pagar: existen, pero no se pueden usar todavía. Van en
+  // la misma lista, marcados, porque son planes que alguien está esperando.
+  const porConfirmar = planes.filter((p) => planPorConfirmar(p, hoy));
   const activas = suscripciones.filter((s) => s.estado === "activa");
 
   // Días que el cliente pagó y se le vencieron sin usar: la fuga silenciosa
@@ -136,19 +140,31 @@ export default function Planes() {
             Todos los planes vigentes
             <span className="text-muted-foreground ml-2 text-sm font-normal">
               {vigentes.length}
+              {porConfirmar.length > 0 &&
+                ` · ${porConfirmar.length} por confirmar`}
             </span>
           </CardTitle>
+          {porConfirmar.length > 0 && (
+            <p className="text-muted-foreground text-sm text-pretty">
+              Un plan por confirmar se activa cuando marcas su cobro como
+              pagado, en Pagos.
+            </p>
+          )}
         </CardHeader>
         <CardContent className="space-y-4">
-          {vigentes.length === 0 ? (
+          {vigentes.length + porConfirmar.length === 0 ? (
             <EstadoVacio
               titulo="Sin planes vigentes"
               descripcion="Nadie tiene días de pack disponibles ahora mismo."
               icono={Ticket}
             />
           ) : (
-            [...vigentes]
-              .sort((a, b) => a.venceEn.localeCompare(b.venceEn))
+            [...porConfirmar, ...vigentes]
+              .sort(
+                (a, b) =>
+                  Number(Boolean(b.porConfirmar)) - Number(Boolean(a.porConfirmar)) ||
+                  a.venceEn.localeCompare(b.venceEn),
+              )
               .map((plan) => (
                 <FilaPlan
                   key={plan.id}
@@ -188,6 +204,7 @@ function FilaPlan({
           <span className="text-muted-foreground font-normal"> · {cliente}</span>
         </span>
         <span className="flex items-center gap-2 text-sm">
+          {plan.porConfirmar && <Badge variant="outline">Por confirmar</Badge>}
           <Badge variant={plan.tipo === "pase_libre" ? "jardin" : "secondary"}>
             {nombreDePlan(plan)}
           </Badge>

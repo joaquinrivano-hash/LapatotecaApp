@@ -579,6 +579,58 @@ intento "y cancelarlo a tiempo lo devuelve" "0" \
    select cancelar_dia_de_jardin((select id from estadias_jardin where origen = 'plan' and perro_id = '$LOLA'));
    select dias_usados from planes where perro_id = '$LOLA';"
 
+# ─── el plan queda por confirmar ───────────────────────────────────
+#
+# Hasta el 30-11-2026 un plan se podía usar desde que se compraba, con el
+# cobro pendiente: un mes de jardín sin haber transferido. Ahora nace por
+# confirmar y lo activa el pago — y lo activa la BASE, con un disparador,
+# así que no depende de qué versión de la app esté publicada.
+echo "▸ el plan queda por confirmar hasta que se paga"
+
+ESTADO_DEL_PLAN="select case when por_confirmar then 'por confirmar' else 'activo' end
+   from planes where perro_id = '$LOLA' and cerrado_en is null;"
+PAGAR_EL_PLAN="update pagos set estado = 'pagado', pagado_en = now() where concepto = 'plan' and estado = 'pendiente';"
+COBROS_DE_PLAN="select string_agg(estado || ' ' || monto, ', ' order by monto)
+   from pagos where concepto = 'plan' and cliente_id = '$ANA_CLI';"
+# Un plan que cubre los próximos días, comprado y sin pagar.
+plan_sin_pagar () {
+  como_la_casa "insert into planes (id, cliente_id, perro_id, tipo, dias_totales, vence_en, precio, por_confirmar)
+     values ('$PLAN', '$ANA_CLI', '$LOLA', 'dias', 12, current_date + 30, 168000, true);
+   insert into pagos (cliente_id, concepto, referencia_id, monto, estado, emitido_en)
+     values ('$ANA_CLI', 'plan', '$PLAN', 168000, 'pendiente', now());
+   update perros set vacunas = $VACUNAS_AL_DIA,
+     dia_de_prueba = jsonb_build_object('estado', 'aprobado') where id = '$LOLA';
+   ${1:-}"
+}
+
+intento "comprado nace por confirmar" "por confirmar" \
+  "$COMPRAR_12 $ESTADO_DEL_PLAN"
+intento "sin pagar no se usa" "por confirmar: se activa cuando recibamos el pago" \
+  "$(plan_sin_pagar) $(usar_dia "$HABIL")"
+intento "la casa marca el pago y se activa" "activo" \
+  "$(plan_sin_pagar "$PAGAR_EL_PLAN") $ESTADO_DEL_PLAN"
+intento "pagado, se usa" "1 plan" \
+  "$(plan_sin_pagar "$PAGAR_EL_PLAN") $(usar_dia "$HABIL")
+   select p.dias_usados || ' ' || e.origen from planes p
+     join estadias_jardin e on e.plan_id = p.id where p.perro_id = '$LOLA';"
+intento "pagar OTRO cobro no lo activa" "por confirmar" \
+  "$(plan_sin_pagar "insert into pagos (cliente_id, concepto, monto, estado, emitido_en, pagado_en)
+       values ('$ANA_CLI', 'dia_suelto', 18000, 'pagado', now(), now());") $ESTADO_DEL_PLAN"
+intento "cambia de plan sin pagar: se anula el primer cobro" "reembolsado 0, pendiente 75000" \
+  "$COMPRAR_12 select comprar_plan_de_jardin('$LOLA', 'dias', 5); $COBROS_DE_PLAN"
+intento "pero el de un plan ya pagado no se toca" "pendiente 75000, pagado 168000" \
+  "$COMPRAR_12 $(como_la_casa "$PAGAR_EL_PLAN") select comprar_plan_de_jardin('$LOLA', 'dias', 5); $COBROS_DE_PLAN"
+intento "el dueño no se confirma el plan solo" "se compran y se usan desde la app" \
+  "$COMPRAR_12 update planes set por_confirmar = false where perro_id = '$LOLA';"
+intento "ni dándose el cobro por pagado" "por confirmar" \
+  "$COMPRAR_12 $PAGAR_EL_PLAN $ESTADO_DEL_PLAN"
+intento_como "$ADMIN" "Administración marca el pago: queda activo" "activo" \
+  "$(como_la_casa "insert into planes (id, cliente_id, perro_id, tipo, dias_totales, vence_en, precio, por_confirmar)
+       values ('$PLAN', '$ANA_CLI', '$LOLA', 'dias', 12, current_date + 30, 168000, true);
+     insert into pagos (cliente_id, concepto, referencia_id, monto, estado, emitido_en)
+       values ('$ANA_CLI', 'plan', '$PLAN', 168000, 'pendiente', now());" "$ADMIN")
+   $PAGAR_EL_PLAN $ESTADO_DEL_PLAN"
+
 echo "▸ y lo que no se hace con un plan"
 intento "se baja los días usados a cero" "se compran y se usan desde la app" \
   "$(plan_de_la_casa) update planes set dias_usados = 0 where perro_id = '$LOLA';"

@@ -38,7 +38,7 @@ import { NEGOCIO } from "@/lib/config/negocio";
 import type { DatosBancarios, Pago } from "@/lib/types";
 import { etiquetaConcepto } from "@/lib/rules/cobro-mensual";
 import { calcularDevolucionJardin } from "@/lib/rules/precio-jardin";
-import { nombreDePlan, planVigente, saldoPlan } from "@/lib/rules/planes";
+import { nombreDePlan, planEnPie, saldoPlan } from "@/lib/rules/planes";
 import {
   cancelarDiaDeJardin,
   loPagadoPorElDia,
@@ -107,7 +107,9 @@ export default function MiCuenta() {
 
   if (base.cargando && perros.length === 0) return <Skeleton className="h-96" />;
 
-  const vigentes = (datos?.planes ?? []).filter((p) => planVigente(p, hoy));
+  // En pie, pagados o no: el que espera el pago se muestra igual, diciendo
+  // que falta. Esconderlo sería que el dueño compre y no vea su plan.
+  const vigentes = (datos?.planes ?? []).filter((p) => planEnPie(p, hoy));
   const proximas = [
     ...(datos?.reservas ?? [])
       .filter(
@@ -344,6 +346,12 @@ export default function MiCuenta() {
                   tono="jardin"
                   className="[&>div:first-child]:hidden"
                 />
+                {plan.porConfirmar && (
+                  <p className="text-sm font-medium text-pretty">
+                    Por confirmar: se activa cuando recibamos tu pago. El cobro
+                    está en la pestaña Cobros.
+                  </p>
+                )}
                 <p className="text-muted-foreground text-xs">
                   Vence el {formatearFecha(`${plan.venceEn}T12:00:00Z`)}. Los
                   días no usados no pasan al mes siguiente.

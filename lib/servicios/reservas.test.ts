@@ -382,6 +382,107 @@ describe("comprar plan", () => {
   });
 });
 
+/* Decidido el 11-11-2026: comprado no es activado. Hasta acá un plan se
+   podía usar el mes entero con el cobro pendiente. */
+describe("el plan queda por confirmar hasta que se paga", () => {
+  const comprar = (dias = 10, cuando = ANTES) =>
+    comprarPlanDeJardin(repo, { perroId: "perro-001", tipo: "dias", dias }, cuando);
+
+  it("nace por confirmar, con su cobro pendiente", async () => {
+    const { plan, pago } = await comprar();
+    expect(plan.porConfirmar).toBe(true);
+    expect(pago.estado).toBe("pendiente");
+  });
+
+  it("sin pagar no cubre el día: se cotiza suelto, y dice por qué", async () => {
+    const { plan } = await comprar();
+    const c = await cotizarDiaJardin(repo, { perroId: "perro-001", fecha: LUNES });
+
+    expect(c.planDisponible).toBeNull();
+    expect(c.planEsperandoPago?.id).toBe(plan.id);
+    expect(c.cotizacion.total).toBe(18_000);
+  });
+
+  it("reservar ahora cobra el día y no toca el saldo del plan", async () => {
+    const { plan } = await comprar();
+    const r = await reservarDiaJardin(repo, { perroId: "perro-001", fecha: LUNES }, ANTES);
+
+    expect(r.planUsado).toBeNull();
+    expect(r.pago?.concepto).toBe("dia_suelto");
+    expect((await repo.planes.obtener(plan.id))?.diasUsados).toBe(0);
+  });
+
+  // La pantalla ya no lo ofrece; esto es lo que frena a quien lo pida igual.
+  it("la agenda rechaza usarlo aunque se lo pidan directo", async () => {
+    const { plan } = await comprar();
+    await expect(
+      repo.agenda.agendarDiaConPlan(
+        plan.id,
+        { fecha: LUNES, inicio: en("09:00"), fin: en("17:00") },
+        { lineas: [], total: 0 } as never,
+        ANTES,
+      ),
+    ).rejects.toThrow(/por confirmar/);
+    expect(await repo.estadiasJardin.listar()).toHaveLength(0);
+  });
+
+  it("marcar el cobro pagado lo activa", async () => {
+    const { plan, pago } = await comprar();
+    await marcarPagado(repo, pago.id, "transferencia", ANTES);
+
+    expect((await repo.planes.obtener(plan.id))?.porConfirmar).toBe(false);
+    const c = await cotizarDiaJardin(repo, { perroId: "perro-001", fecha: LUNES });
+    expect(c.planDisponible?.id).toBe(plan.id);
+    expect(c.planEsperandoPago).toBeNull();
+    expect(c.cotizacion.total).toBe(0);
+
+    const r = await reservarDiaJardin(repo, { perroId: "perro-001", fecha: LUNES }, ANTES);
+    expect(r.planUsado?.diasUsados).toBe(1);
+  });
+
+  it("pagar otro cobro no activa nada", async () => {
+    const { plan } = await comprar();
+    const dia = await reservarDiaJardin(repo, { perroId: "perro-001", fecha: LUNES }, ANTES);
+    await marcarPagado(repo, dia.pago!.id, "transferencia", ANTES);
+    expect((await repo.planes.obtener(plan.id))?.porConfirmar).toBe(true);
+  });
+
+  // "Mejor diez días que cinco", antes de transferir: no debe dos planes.
+  it("cambiar de plan antes de pagar anula el cobro del primero", async () => {
+    const primero = await comprar(5);
+    const segundo = await comprar(10, en("11:00", "2026-06-10"));
+
+    const pagos = await repo.pagos.porCliente("cli-001");
+    const delPrimero = pagos.find((g) => g.id === primero.pago.id)!;
+    expect(delPrimero).toMatchObject({ estado: "reembolsado", monto: 0 });
+    expect(pagos.filter((g) => g.estado === "pendiente").map((g) => g.id)).toEqual([
+      segundo.pago.id,
+    ]);
+    expect((await repo.planes.obtener(primero.plan.id))?.cerradoEn).toBeDefined();
+  });
+
+  // El que sí se pagó es plata que entró: comprar otro lo cierra, no lo borra.
+  it("pero no toca el cobro de un plan que ya se pagó", async () => {
+    const primero = await comprar(5);
+    await marcarPagado(repo, primero.pago.id, "transferencia", ANTES);
+    await comprar(10, en("11:00", "2026-06-10"));
+
+    const pagos = await repo.pagos.porCliente("cli-001");
+    expect(pagos.find((g) => g.id === primero.pago.id)).toMatchObject({
+      estado: "pagado",
+      monto: 75_000,
+    });
+  });
+
+  // Los que renueva la cuenta del día 1 y los de antes del campo valen ya.
+  it("un plan sin la marca se usa como siempre", async () => {
+    montar({ planes: [PLAN_VIGENTE] });
+    const c = await cotizarDiaJardin(repo, { perroId: "perro-001", fecha: LUNES });
+    expect(c.planDisponible?.id).toBe(PLAN_VIGENTE.id);
+    expect(c.planEsperandoPago).toBeNull();
+  });
+});
+
 describe("servicios spot", () => {
   it("el baño express no lleva descuento aunque el cliente sea activo", async () => {
     montar({ estadiasJardin: [] });
