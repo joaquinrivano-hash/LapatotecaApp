@@ -2542,15 +2542,15 @@ copiado acá.
 
 **C. Código pendiente:**
 
-1. **Pasar a `main` el fichaje con ubicación**, que es lo que queda en
-   `pruebas`. Espera a A7: la migración va antes. El `token_hash` de
-   "olvidé mi contraseña" no dependía de nada y **se publicó solo el
-   30-11**, junto con los arreglos del día de prueba (D1 a D3), con el
-   permiso de la dueña (`ee957e1`). Verificado desde afuera: a los 30
-   segundos `/ingresar/clave` pasó de "Este enlace ya no sirve" a "Llegaste
-   acá sin un enlace", y su JS trae `otro_navegador` y `sin_enlace`. Así
-   que A6 (la plantilla) **ya se puede hacer**. El `9846d0a` se publicó el
-   11-11.
+1. ~~**Pasar `pruebas` a `main`**~~ — **hecho el 30-11**, en dos tandas y
+   con el permiso de la dueña. Primero lo que no dependía de la base: el
+   `token_hash` de "olvidé mi contraseña" y los arreglos del día de prueba
+   (D1 a D3), en `ee957e1`. Después, con las dos migraciones ya corridas,
+   el fichaje con ubicación y el plan por confirmar (`1f6e603`). Las dos
+   se verificaron desde afuera: `/ingresar/clave` pasó a decir "Llegaste
+   acá sin un enlace", y el JS de `/reservar` trae "Tu plan está por
+   confirmar" y "Plan reservado". `main` y `pruebas` quedaron iguales.
+   Falta A6 (la plantilla del correo), que ya se puede hacer.
 2. **El tablero cuenta lo devuelto como ingreso** (`panel.ts` suma
    `pago.monto` sin mirar el estado).
 3. **Tocar "Agendar servicio" dos veces crea dos servicios.** Ya no nacen
@@ -2566,8 +2566,8 @@ copiado acá.
    conviene. Revisar la tarjeta de planes de `/reservar` y la de la portada
    (va junto con el punto 4), con el tono de la marca: cálido, de tú, y
    hablándole de su perro, no de nuestra operación.
-7. ~~**El plan nace por confirmar**~~ — hecho el 30-11, en `pruebas`, con
-   su migración `20261130120000_plan_por_confirmar` (sin correr). Ver
+7. ~~**El plan nace por confirmar**~~ — hecho y publicado el 30-11, con
+   su migración `20261130120000_plan_por_confirmar` corrida ese día. Ver
    "Planes de jardín". Falta que la dueña diga si la regla se aplica
    también a los planes ya comprados y sin pagar: hoy no.
 
