@@ -27,6 +27,24 @@ import type {
   Perro,
 } from "@/lib/types";
 
+/**
+ * Qué se sabe de la jornada de un día de prueba que espera veredicto.
+ *
+ * - `vino`: el equipo marcó la llegada y la salida. Es el caso normal.
+ * - `sin_salida`: se marcó la llegada, el día ya pasó y nadie marcó la
+ *   salida. Vino; lo que falta es un dato, no el perro.
+ * - `sin_marcar`: el día ya pasó y nadie marcó la llegada. O no vino, o
+ *   vino y no se marcó: eso lo sabe quien estuvo, no la app, y por eso la
+ *   tarjeta ofrece las dos salidas —el veredicto o "no llegó"—.
+ * - `sin_registro`: no hay jornada, solo la fecha de la ficha. Son los
+ *   perros anteriores a que el día de prueba se agendara desde el portal.
+ */
+export type SituacionDelDiaDePrueba =
+  | "vino"
+  | "sin_salida"
+  | "sin_marcar"
+  | "sin_registro";
+
 export interface DiaDePruebaPorEvaluar {
   perro: Perro;
   /** Nulo si la ficha del dueño se borró: el perro igual se muestra. */
@@ -36,6 +54,48 @@ export interface DiaDePruebaPorEvaluar {
   fecha: FechaISO;
   /** Hace cuántos días pasó. Lo que se añeja es lo que no se decide. */
   diasEsperando: number;
+  situacion: SituacionDelDiaDePrueba;
+}
+
+/**
+ * La jornada que vale de un día de prueba: la última que no se canceló.
+ *
+ * Un perro puede tener varias —canceló una y agendó otra, o lo movieron—.
+ * La primera versión tomaba la primera que encontraba, y con eso un perro
+ * que canceló el día 10 y agendó para el 22 aparecía el 15 "por evaluar",
+ * con la fecha de un día al que nunca vino.
+ */
+export function diaDePruebaVigente(
+  estadias: EstadiaJardin[],
+): EstadiaJardin | null {
+  const delDia = estadias
+    .filter((e) => e.origen === "dia_de_prueba" && e.estado !== "cancelada")
+    .sort(
+      (a, b) =>
+        b.fecha.localeCompare(a.fecha) ||
+        b.inicioProgramado.localeCompare(a.inicioProgramado),
+    );
+  return delDia[0] ?? null;
+}
+
+/**
+ * ¿Esta jornada ya se puede evaluar? Devuelve en qué quedó, o `null` si
+ * todavía no hay nada que decidir.
+ *
+ * La cola miraba solo la fecha: a las ocho de la mañana ya ofrecía aprobar
+ * a un perro que llegaba a las diez. Ahora mira si vino. Un día que es hoy
+ * se evalúa recién cuando el equipo marca la salida; uno que ya pasó se
+ * muestra siempre, porque si nadie marcó nada alguien tiene que cerrarlo.
+ */
+export function situacionDelDiaDePrueba(
+  estadia: EstadiaJardin,
+  hoy: FechaISO,
+): SituacionDelDiaDePrueba | null {
+  if (estadia.fecha > hoy) return null;
+  if (estadia.estado === "finalizada") return "vino";
+  if (estadia.fecha === hoy) return null;
+  if (estadia.estado === "presente") return "sin_salida";
+  return "sin_marcar";
 }
 
 /**
@@ -56,26 +116,54 @@ export async function diasDePruebaPorEvaluar(
 
   const [clientes, estadias] = await Promise.all([
     repo.clientes.listar(),
-    repo.estadiasJardin.enRango("0000-01-01", hoy),
+    // Sin tope por arriba: para saber cuál jornada vale hay que ver también
+    // la que agendó a futuro después de cancelar la anterior.
+    repo.estadiasJardin.enRango("0000-01-01", "9999-12-31"),
   ]);
 
   const porCliente = new Map(clientes.map((c) => [c.id, c]));
-  const deprueba = estadias.filter((e) => e.origen === "dia_de_prueba");
+  const porPerro = new Map<ID, EstadiaJardin[]>();
+  for (const e of estadias) {
+    if (e.origen !== "dia_de_prueba") continue;
+    porPerro.set(e.perroId, [...(porPerro.get(e.perroId) ?? []), e]);
+  }
 
-  return agendados
-    .map((perro) => {
-      const estadia =
-        deprueba.find((e) => e.perroId === perro.id) ?? null;
+  const cola: DiaDePruebaPorEvaluar[] = [];
+  for (const perro of agendados) {
+    const cliente = porCliente.get(perro.clienteId) ?? null;
+    const estadia = diaDePruebaVigente(porPerro.get(perro.id) ?? []);
+
+    if (estadia) {
       // La fecha de la jornada manda sobre la de la ficha: si lo
       // reprogramaron, la estadía es la que quedó.
-      const fecha = estadia?.fecha ?? perro.diaDePrueba.fecha;
-      return { perro, cliente: porCliente.get(perro.clienteId) ?? null, estadia, fecha };
-    })
-    .filter((x): x is typeof x & { fecha: FechaISO } => Boolean(x.fecha))
-    // Un día de prueba del jueves no se evalúa el martes.
-    .filter((x) => x.fecha <= hoy)
-    .map((x) => ({ ...x, diasEsperando: diasEntreISO(x.fecha, hoy) }))
-    .sort((a, b) => b.diasEsperando - a.diasEsperando);
+      const situacion = situacionDelDiaDePrueba(estadia, hoy);
+      if (!situacion) continue;
+      cola.push({
+        perro,
+        cliente,
+        estadia,
+        fecha: estadia.fecha,
+        diasEsperando: diasEntreISO(estadia.fecha, hoy),
+        situacion,
+      });
+      continue;
+    }
+
+    // Sin jornada solo queda la fecha de la ficha, y no hay cómo saber si
+    // vino: un día de prueba del jueves no se evalúa el martes, y nada más.
+    const fecha = perro.diaDePrueba.fecha;
+    if (!fecha || fecha > hoy) continue;
+    cola.push({
+      perro,
+      cliente,
+      estadia: null,
+      fecha,
+      diasEsperando: diasEntreISO(fecha, hoy),
+      situacion: "sin_registro",
+    });
+  }
+
+  return cola.sort((a, b) => b.diasEsperando - a.diasEsperando);
 }
 
 export interface DiaDePruebaQueViene {
@@ -127,7 +215,9 @@ export async function diasDePruebaQueVienen(
     .filter(
       (e) =>
         e.origen === "dia_de_prueba" &&
-        e.estado !== "cancelada" &&
+        // Lo que ya terminó no viene: el que se fue hoy está en la cola de
+        // veredictos, y salir en las dos listas es decirlo dos veces.
+        (e.estado === "esperada" || e.estado === "presente") &&
         e.fecha >= hoy &&
         porPerro.has(e.perroId),
     )
@@ -180,6 +270,21 @@ export async function resolverDiaDePrueba(
     );
   }
 
+  // El veredicto es sobre cómo se portó, así que no se adelanta a la
+  // visita. Lo cuida el servicio y no la tarjeta, que es por donde entra
+  // todo el mundo: la tarjeta ya no lo ofrece, pero la ficha del cliente
+  // también llega acá.
+  const vigente = diaDePruebaVigente(await repo.estadiasJardin.porPerro(perroId));
+  if (vigente && !situacionDelDiaDePrueba(vigente, fechaISO(ahora))) {
+    throw new Error(
+      vigente.estado === "presente"
+        ? `${perro.nombre} está en la casa en su día de prueba: dale el ` +
+            "veredicto cuando el equipo marque su salida."
+        : `${perro.nombre} todavía no viene a su día de prueba: el ` +
+            "veredicto se da después de la visita.",
+    );
+  }
+
   return repo.perros.actualizar(perroId, {
     diaDePrueba: {
       ...perro.diaDePrueba,
@@ -188,6 +293,66 @@ export async function resolverDiaDePrueba(
       // se evaluó, y es mejor que no tener ninguna.
       fecha: perro.diaDePrueba.fecha ?? fechaISO(ahora),
       nota: nota?.trim() || perro.diaDePrueba.nota,
+    },
+  });
+}
+
+/**
+ * El perro no llegó a su día de prueba.
+ *
+ * `marcarNoLlego` existía en la asistencia y ninguna pantalla lo llamaba:
+ * el perro que no vino quedaba `esperada` para siempre, y en la cola de
+ * veredictos, como si hubiera algo que evaluar.
+ *
+ * Son dos escrituras y van en este orden para poder repetirse: primero la
+ * jornada queda como no presentada, después el perro vuelve a `pendiente`,
+ * que es lo que lo deja agendar otro día. Si la segunda falla, la cola lo
+ * sigue mostrando y el mismo botón termina lo que faltó.
+ *
+ * **El cobro no se toca.** El día se reservó y el cupo se perdió, igual que
+ * en una cancelación sobre la hora; si la casa quiere perdonarlo, lo decide
+ * Administración en Pagos, que es donde se decide la plata.
+ *
+ * Solo sirve para un día que ya pasó y al que nadie le marcó la llegada: un
+ * perro con llegada marcada vino, y uno de hoy todavía puede llegar.
+ */
+export async function marcarQueNoLlegoAlDiaDePrueba(
+  repo: RepositorioPatoteca,
+  perroId: ID,
+  ahora: InstanteISO = new Date().toISOString(),
+): Promise<Perro> {
+  const perro = await repo.perros.obtener(perroId);
+  if (!perro) throw new Error("Ese perro ya no está.");
+  if (perro.diaDePrueba.estado !== "agendado") {
+    throw new Error(
+      "Ese día de prueba no está esperando veredicto: está " +
+        `${perro.diaDePrueba.estado}.`,
+    );
+  }
+
+  const vigente = diaDePruebaVigente(await repo.estadiasJardin.porPerro(perroId));
+  if (!vigente) {
+    throw new Error(
+      `${perro.nombre} no tiene un día de prueba agendado en la agenda. ` +
+        "Si no vino, cámbialo desde su ficha.",
+    );
+  }
+  if (situacionDelDiaDePrueba(vigente, fechaISO(ahora)) !== "sin_marcar") {
+    throw new Error(
+      vigente.fecha >= fechaISO(ahora)
+        ? `El día de prueba de ${perro.nombre} todavía no termina.`
+        : `${perro.nombre} tiene la llegada marcada: vino. Lo que falta es ` +
+            "el veredicto.",
+    );
+  }
+
+  if (vigente.estado !== "no_show") {
+    await repo.estadiasJardin.actualizar(vigente.id, { estado: "no_show" });
+  }
+  return repo.perros.actualizar(perroId, {
+    diaDePrueba: {
+      estado: "pendiente",
+      nota: `No llegó a su día de prueba del ${vigente.fecha}.`,
     },
   });
 }

@@ -1068,6 +1068,31 @@ Solo entran los días que **ya pasaron**: uno agendado para el jueves no se
 evalúa el martes. Y la fecha que manda es la de la jornada, no la de la ficha:
 si lo reprogramaron, la estadía es la que quedó.
 
+**Y mira si el perro vino, no solo la fecha** (30-11). La primera versión
+comparaba `fecha <= hoy`, así que a las ocho de la mañana ya ofrecía aprobar
+a un perro que llegaba a las diez. `situacionDelDiaDePrueba` lo decide: el
+día de hoy entra recién cuando el equipo marca la **salida**; mientras
+tanto sigue en "agendados", que dice "está en la casa" si ya llegó. Uno que
+ya pasó entra siempre, porque si nadie marcó nada alguien tiene que
+cerrarlo, y la tarjeta dice qué se sabe: "nadie marcó su llegada" o "llegó,
+y nadie marcó su salida". `resolverDiaDePrueba` rechaza lo mismo, porque la
+ficha del cliente también llega al servicio.
+
+**La jornada que vale es la última que no se canceló**
+(`diaDePruebaVigente`). Antes se tomaba la primera que aparecía: un perro
+que canceló el día 10 y agendó para el 22 salía el 15 "por evaluar", con la
+fecha de un día al que nunca vino.
+
+**Y "no llegó" se puede marcar**, desde la misma fila y solo cuando nadie
+marcó la llegada de un día que ya pasó (`marcarQueNoLlegoAlDiaDePrueba`).
+La jornada queda `no_show` y el perro vuelve a `pendiente`, que es lo que
+lo deja agendar otro día; en ese orden, para que repetirlo termine lo que
+faltó. **El cobro no se toca**: el día se reservó y el cupo se perdió, y
+perdonarlo es decisión de Administración, en Pagos. Va como enlace y con
+confirmación porque es la salida rara; con la llegada marcada no se ofrece
+—ese perro vino—. Lo decidió una sesión; falta que la dueña confirme qué
+se cobra cuando un perro no llega a su día de prueba.
+
 #### Y los que vienen, en la misma tarjeta
 
 Esa regla —solo los que ya pasaron— es correcta para un veredicto y dejó un
@@ -2460,8 +2485,14 @@ copiado acá.
 6. **Plantilla "Reset Password" de Supabase** (Authentication → Emails) con
    `{{ .TokenHash }}`. Va junto con C1: sin las dos cosas, "olvidé mi
    contraseña" sigue fallando cuando el enlace se abre en otro aparato.
-7. **Correr `20261026120000_ubicacion_del_fichaje`**, pero **solo después**
-   de que C1 llegue a `main`. Hoy está en `pruebas`, no en producción.
+7. **Correr `20261026120000_ubicacion_del_fichaje` ANTES de que su código
+   llegue a `main`.** Este punto decía "solo después", y estaba al revés:
+   el propio archivo lo dice —con el código nuevo y sin las columnas,
+   fichar falla; la migración sola no le hace nada a lo publicado, porque
+   solo agrega dos columnas—. **El 30-11 no había corrido**, verificado
+   desde afuera: `turnos?select=entrada_ubicacion` da `400` y el control
+   `entrada_real` da `401`. Por eso el fichaje con ubicación sigue en
+   `pruebas`.
 
 **B. Decisiones de producto esperando a la dueña:**
 
@@ -2483,11 +2514,15 @@ copiado acá.
 
 **C. Código pendiente:**
 
-1. **Pasar `pruebas` a `main`**: 9 commits que no están en producción —el
-   `token_hash` de "olvidé mi contraseña" (`310ac17`), el fichaje con
-   ubicación y su migración y la alerta de crear cuenta—. El `9846d0a` ya
-   se publicó (11-11).
-   Fusionar, correr los tests DESPUÉS de fusionar, y coordinar con A6 y A7.
+1. **Pasar a `main` el fichaje con ubicación**, que es lo que queda en
+   `pruebas`. Espera a A7: la migración va antes. El `token_hash` de
+   "olvidé mi contraseña" no depende de nada y **quedó separado el 30-11
+   para publicarse solo**, junto con los arreglos del día de prueba (D1 a
+   D3): están en la rama `claude/patoteca-project-access-vx3yhb`, con
+   `build`, `lint` y `test` verdes, **sin publicar** —a la sesión no le
+   dejaron empujar a `main`—. A6 (la plantilla) se hace DESPUÉS de que
+   eso esté en producción: con la plantilla nueva y el código viejo, el
+   enlace no abre. El `9846d0a` se publicó el 11-11.
 2. **El tablero cuenta lo devuelto como ingreso** (`panel.ts` suma
    `pago.monto` sin mirar el estado).
 3. **Tocar "Agendar servicio" dos veces crea dos servicios.** Ya no nacen
@@ -2511,16 +2546,14 @@ copiado acá.
 **D. El día de prueba: lo que se encontró revisándolo el 11-11** (sin
 arreglar todavía; cada uno se comprobó con datos, no leyendo):
 
-1. **La cola de veredicto no mira si el perro vino.** Entra apenas la fecha
-   es hoy (`fecha <= hoy` en `diasDePruebaPorEvaluar`), así que a las 8:00
-   ya se puede aprobar a un perro que llega a las 10:00.
-2. **Toma el día equivocado si hubo una cancelación.** Busca la estadía de
-   prueba con `find` sin saltarse las canceladas: un perro que canceló la
-   del 10 y agendó otra para el 22 aparece el 15 como "por evaluar", con la
-   fecha vieja.
-3. **"No llegó" no se puede marcar.** `marcarNoLlego` existe y ninguna
-   pantalla lo llama: el perro que no vino queda `esperada` para siempre y
-   aparece en la cola como si hubiera que evaluarlo.
+1. ~~**La cola de veredicto no mira si el perro vino.**~~ — arreglado el
+   30-11 (sin publicar): el día de hoy entra cuando se marca la salida.
+2. ~~**Toma el día equivocado si hubo una cancelación.**~~ — arreglado el
+   30-11 (sin publicar): vale la última jornada que no se canceló.
+3. ~~**"No llegó" no se puede marcar.**~~ — arreglado el 30-11 (sin publicar) para el
+   día de prueba, desde la fila del veredicto (ver "Y alguien tiene que
+   cerrarlo"). Un día de jardín normal al que el perro no llega sigue sin
+   pantalla que lo marque.
 4. **Aprobar no deja escribir la nota**, aunque este archivo dice que se
    guarda también al aprobar: la fila solo pide nota para rechazar.
 5. **El dueño lee "¡Te esperamos!" después de haber venido.** Mientras
