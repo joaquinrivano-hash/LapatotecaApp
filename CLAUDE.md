@@ -2280,7 +2280,8 @@ el prototipo —datos del seed en el navegador y el selector "Soy cliente /
 Trabajo acá / Administro"—. Lo que la pone en modo prototipo no está en el
 código sino en Vercel: una variable `NEXT_PUBLIC_ORIGEN_DATOS=local` cargada
 **solo en Preview y solo para la rama `prueba/demo`**, que le gana a la
-general de Preview. **Sin confirmar** que la dueña ya la cargó: si el link
+general de Preview. La rama se puso al día con `main` el 30-11 (`2e0f145`).
+**Sin confirmar** que la dueña ya cargó la variable: si el link
 pide correo y contraseña en vez de mostrar el selector, la variable no está o
 falta el Redeploy (Vercel mete las `NEXT_PUBLIC_` al construir).
 
@@ -2511,11 +2512,12 @@ copiado acá.
 5. **Cargar `GOOGLE_MAPS_SERVER_API_KEY` en Vercel**, solo Production y
    Sensitive, y Redeploy. Sin ella el cálculo de kilómetros del traslado
    está publicado pero inerte: el dueño los escribe a mano.
-6. **Plantilla "Reset Password" de Supabase** (Authentication → Emails) con
-   `{{ .TokenHash }}`. El código que la entiende está en producción desde
-   el 30-11, así que ya se puede cambiar; hasta que se cambie, "olvidé mi
-   contraseña" sigue fallando cuando el enlace se abre en otro aparato. El
-   cuerpo entero está en "Lo que falta hacer afuera".
+6. ~~**Plantilla "Reset Password" de Supabase**~~ — **cambiada el
+   30-11-2026** (lo dijo la dueña), con el código que la entiende ya en
+   producción. **Sin verificar**: una sesión no puede pedir el correo de
+   otra persona. Se prueba pidiendo "olvidé mi contraseña" en el computador
+   y abriendo el correo en el teléfono. El cuerpo está en "Lo que falta
+   hacer afuera".
 7. ~~**Correr `20261026120000_ubicacion_del_fichaje`**~~ — **corrida el
    30-11-2026**, junto con `plan_por_confirmar`, y verificada desde afuera.
    Iba ANTES que su código (este punto decía "solo después", y estaba al
