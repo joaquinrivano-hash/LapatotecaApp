@@ -10,6 +10,7 @@ import {
   diasDePruebaQueVienen,
   esperandoSuPrimeraReserva,
   inscritosSinDiaDePrueba,
+  marcarQueNoLlegoAlDiaDePrueba,
   previaDeAprobarSinDiaDePrueba,
   reciénAprobados,
   resolverDiaDePrueba,
@@ -135,6 +136,104 @@ describe("diasDePruebaPorEvaluar", () => {
     montar({ perros: [perro({ diaDePrueba: { estado: "agendado" } })] });
     await expect(diasDePruebaPorEvaluar(repo, HOY)).resolves.toEqual([]);
   });
+
+  /* Se vio revisando el flujo el 11-11: a las ocho de la mañana la cola ya
+     ofrecía aprobar a un perro que llegaba a las diez. */
+  describe("mira si el perro vino, no solo la fecha", () => {
+    const deHoy = { diaDePrueba: { estado: "agendado" as const, fecha: HOY } };
+
+    it("el de hoy que todavía no llega no se evalúa", async () => {
+      montar({
+        perros: [perro(deHoy)],
+        estadiasJardin: [estadia(HOY, { estado: "esperada" })],
+      });
+      await expect(diasDePruebaPorEvaluar(repo, HOY)).resolves.toEqual([]);
+    });
+
+    it("el que está en la casa tampoco: falta que se vaya", async () => {
+      montar({
+        perros: [perro(deHoy)],
+        estadiasJardin: [estadia(HOY, { estado: "presente" })],
+      });
+      await expect(diasDePruebaPorEvaluar(repo, HOY)).resolves.toEqual([]);
+    });
+
+    it("apenas el equipo marca la salida, entra", async () => {
+      montar({
+        perros: [perro(deHoy)],
+        estadiasJardin: [estadia(HOY, { estado: "finalizada" })],
+      });
+      const [x] = await diasDePruebaPorEvaluar(repo, HOY);
+      expect(x.situacion).toBe("vino");
+    });
+
+    // Si nadie marcó nada, alguien tiene que cerrarlo: no puede desaparecer.
+    it("uno que ya pasó sin llegada marcada se muestra, y dice que no se marcó", async () => {
+      montar({
+        perros: [perro()],
+        estadiasJardin: [estadia("2026-10-20", { estado: "esperada" })],
+      });
+      const [x] = await diasDePruebaPorEvaluar(repo, HOY);
+      expect(x.situacion).toBe("sin_marcar");
+    });
+
+    it("uno que ya pasó con llegada y sin salida vino igual", async () => {
+      montar({
+        perros: [perro()],
+        estadiasJardin: [estadia("2026-10-20", { estado: "presente" })],
+      });
+      const [x] = await diasDePruebaPorEvaluar(repo, HOY);
+      expect(x.situacion).toBe("sin_salida");
+    });
+
+    it("sin jornada queda la fecha de la ficha, y lo dice", async () => {
+      montar({ perros: [perro()] });
+      const [x] = await diasDePruebaPorEvaluar(repo, HOY);
+      expect(x.situacion).toBe("sin_registro");
+      expect(x.estadia).toBeNull();
+    });
+  });
+
+  /* El otro del 11-11: canceló el día 10 y agendó para el 29. El 22 salía
+     "por evaluar", con la fecha de un día al que nunca vino. */
+  describe("toma la jornada que vale, no la primera que encuentra", () => {
+    it("una cancelada no se evalúa aunque ya haya pasado", async () => {
+      montar({
+        perros: [perro({ diaDePrueba: { estado: "agendado", fecha: "2026-10-29" } })],
+        estadiasJardin: [
+          estadia("2026-10-10", { id: "vieja", estado: "cancelada" }),
+          estadia("2026-10-29", { id: "nueva", estado: "esperada" }),
+        ],
+      });
+      await expect(diasDePruebaPorEvaluar(repo, HOY)).resolves.toEqual([]);
+      const [viene] = await diasDePruebaQueVienen(repo, HOY);
+      expect(viene.estadia.id).toBe("nueva");
+    });
+
+    it("si después de cancelar vino otro día, se evalúa ESE día", async () => {
+      montar({
+        perros: [perro({ diaDePrueba: { estado: "agendado", fecha: "2026-10-21" } })],
+        estadiasJardin: [
+          estadia("2026-10-10", { id: "vieja", estado: "cancelada" }),
+          estadia("2026-10-21", { id: "nueva" }),
+        ],
+      });
+      const [x] = await diasDePruebaPorEvaluar(repo, HOY);
+      expect(x.estadia?.id).toBe("nueva");
+      expect(x.fecha).toBe("2026-10-21");
+    });
+
+    it("el que no llegó y volvió a agendar espera su día nuevo", async () => {
+      montar({
+        perros: [perro({ diaDePrueba: { estado: "agendado", fecha: "2026-10-29" } })],
+        estadiasJardin: [
+          estadia("2026-10-10", { id: "vieja", estado: "no_show" }),
+          estadia("2026-10-29", { id: "nueva", estado: "esperada" }),
+        ],
+      });
+      await expect(diasDePruebaPorEvaluar(repo, HOY)).resolves.toEqual([]);
+    });
+  });
 });
 
 describe("resolverDiaDePrueba", () => {
@@ -182,10 +281,127 @@ describe("resolverDiaDePrueba", () => {
     ).rejects.toThrow(/está pendiente/);
   });
 
+  /* La regla la cuida el servicio y no la tarjeta: la ficha del cliente
+     también llega acá. */
+  it("no se adelanta a la visita", async () => {
+    montar({
+      perros: [perro({ diaDePrueba: { estado: "agendado", fecha: "2026-10-29" } })],
+      estadiasJardin: [estadia("2026-10-29", { estado: "esperada" })],
+    });
+    await expect(
+      resolverDiaDePrueba(repo, "perro-1", "aprobado", undefined, `${HOY}T15:00:00.000Z`),
+    ).rejects.toThrow(/todavía no viene/);
+  });
+
+  it("ni se da con el perro adentro", async () => {
+    montar({
+      perros: [perro({ diaDePrueba: { estado: "agendado", fecha: HOY } })],
+      estadiasJardin: [estadia(HOY, { estado: "presente" })],
+    });
+    await expect(
+      resolverDiaDePrueba(repo, "perro-1", "aprobado", undefined, `${HOY}T15:00:00.000Z`),
+    ).rejects.toThrow(/está en la casa/);
+  });
+
+  it("sí se da cuando ya se fue, el mismo día", async () => {
+    montar({
+      perros: [perro({ diaDePrueba: { estado: "agendado", fecha: HOY } })],
+      estadiasJardin: [estadia(HOY, { estado: "finalizada" })],
+    });
+    const p = await resolverDiaDePrueba(repo, "perro-1", "aprobado", undefined, `${HOY}T22:00:00.000Z`);
+    expect(p.diaDePrueba.estado).toBe("aprobado");
+  });
+
+  // Vino y nadie lo marcó: el veredicto no puede quedar trancado por eso.
+  it("y también si el día pasó sin que nadie marcara la llegada", async () => {
+    montar({
+      perros: [perro()],
+      estadiasJardin: [estadia("2026-10-20", { estado: "esperada" })],
+    });
+    const p = await resolverDiaDePrueba(repo, "perro-1", "aprobado", undefined, `${HOY}T15:00:00.000Z`);
+    expect(p.diaDePrueba.estado).toBe("aprobado");
+  });
+
   it("falla claro si el perro ya no está", async () => {
     await expect(
       resolverDiaDePrueba(repo, "perro-999", "aprobado"),
     ).rejects.toThrow(/ya no está/);
+  });
+});
+
+describe("marcarQueNoLlegoAlDiaDePrueba", () => {
+  const AHORA = `${HOY}T15:00:00.000Z`;
+  const cobro: Pago = {
+    id: "pago-1",
+    clienteId: "cli-1",
+    concepto: "dia_de_prueba",
+    referenciaId: "est-1",
+    monto: 10_000,
+    estado: "pendiente",
+    emitidoEn: "2026-10-15T12:00:00.000Z",
+  } as Pago;
+
+  it("la jornada queda como no presentada y el perro puede agendar otra", async () => {
+    montar({
+      perros: [perro()],
+      estadiasJardin: [estadia("2026-10-20", { estado: "esperada" })],
+    });
+    const p = await marcarQueNoLlegoAlDiaDePrueba(repo, "perro-1", AHORA);
+
+    expect(p.diaDePrueba.estado).toBe("pendiente");
+    expect(p.diaDePrueba.nota).toMatch(/No llegó/);
+    expect((await repo.estadiasJardin.obtener("est-1"))?.estado).toBe("no_show");
+    await expect(diasDePruebaPorEvaluar(repo, HOY)).resolves.toEqual([]);
+    expect((await inscritosSinDiaDePrueba(repo, HOY)).map((x) => x.perro.id)).toEqual(["perro-1"]);
+  });
+
+  // El día se reservó y el cupo se perdió: perdonarlo es decisión de Pagos.
+  it("no toca el cobro", async () => {
+    montar({
+      perros: [perro()],
+      estadiasJardin: [estadia("2026-10-20", { estado: "esperada" })],
+      pagos: [cobro],
+    });
+    await marcarQueNoLlegoAlDiaDePrueba(repo, "perro-1", AHORA);
+    const [despues] = await repo.pagos.porCliente("cli-1");
+    expect(despues).toMatchObject({ monto: 10_000, estado: "pendiente" });
+  });
+
+  it("uno con la llegada marcada vino: no se puede decir que no llegó", async () => {
+    montar({
+      perros: [perro()],
+      estadiasJardin: [estadia("2026-10-20", { estado: "finalizada" })],
+    });
+    await expect(marcarQueNoLlegoAlDiaDePrueba(repo, "perro-1", AHORA)).rejects.toThrow(/vino/);
+    montar({
+      perros: [perro()],
+      estadiasJardin: [estadia("2026-10-20", { estado: "presente" })],
+    });
+    await expect(marcarQueNoLlegoAlDiaDePrueba(repo, "perro-1", AHORA)).rejects.toThrow(/vino/);
+  });
+
+  it("uno de hoy todavía puede llegar", async () => {
+    montar({
+      perros: [perro({ diaDePrueba: { estado: "agendado", fecha: HOY } })],
+      estadiasJardin: [estadia(HOY, { estado: "esperada" })],
+    });
+    await expect(marcarQueNoLlegoAlDiaDePrueba(repo, "perro-1", AHORA)).rejects.toThrow(/todavía no termina/);
+  });
+
+  // Si la segunda escritura falló, el mismo botón termina lo que faltó.
+  it("repetirlo a medias termina lo que faltó", async () => {
+    montar({
+      perros: [perro()],
+      estadiasJardin: [estadia("2026-10-20", { estado: "no_show" })],
+    });
+    expect((await diasDePruebaPorEvaluar(repo, HOY))[0].situacion).toBe("sin_marcar");
+    const p = await marcarQueNoLlegoAlDiaDePrueba(repo, "perro-1", AHORA);
+    expect(p.diaDePrueba.estado).toBe("pendiente");
+  });
+
+  it("no aplica a uno que no espera veredicto", async () => {
+    montar({ perros: [perro({ diaDePrueba: { estado: "aprobado", fecha: "2026-10-20" } })] });
+    await expect(marcarQueNoLlegoAlDiaDePrueba(repo, "perro-1", AHORA)).rejects.toThrow(/aprobado/);
   });
 });
 

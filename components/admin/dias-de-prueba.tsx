@@ -16,6 +16,7 @@ import {
   diasDePruebaPorEvaluar,
   diasDePruebaQueVienen,
   inscritosSinDiaDePrueba,
+  marcarQueNoLlegoAlDiaDePrueba,
   resolverDiaDePrueba,
   type DiaDePruebaPorEvaluar,
   type DiaDePruebaQueViene,
@@ -237,7 +238,11 @@ function Agendado({
             {" · "}
             {formatearHora(estadia.inicioProgramado)}
             {" · "}
-            {cuandoLlega(diasParaQueLlegue)}
+            {/* El que ya llegó no "viene hoy": está adentro, y el veredicto
+                aparece cuando el equipo marque su salida. */}
+            {estadia.estado === "presente"
+              ? "está en la casa"
+              : cuandoLlega(diasParaQueLlegue)}
           </p>
           {/* Casi todos los que agendan son clientes nuevos: la pregunta va
               como enlace y no como un botón en cada fila. */}
@@ -265,11 +270,25 @@ function Agendado({
 }
 
 function Fila({ entrada }: { entrada: DiaDePruebaPorEvaluar }) {
-  const { perro, cliente, estadia, fecha, diasEsperando } = entrada;
+  const { perro, cliente, estadia, fecha, diasEsperando, situacion } = entrada;
   const { ocupado, ejecutar } = useAccion();
   const idNota = useId();
   const [rechazando, setRechazando] = useState(false);
   const [motivo, setMotivo] = useState("");
+  const [noLlego, setNoLlego] = useState(false);
+
+  async function marcarNoLlego() {
+    try {
+      await ejecutar((repo) => marcarQueNoLlegoAlDiaDePrueba(repo, perro.id));
+      toast.success(`${perro.nombre} quedó sin día de prueba`, {
+        description: "Puede agendar otro día desde su cuenta.",
+      });
+    } catch (problema) {
+      toast.error(
+        problema instanceof Error ? problema.message : "No pudimos guardarlo.",
+      );
+    }
+  }
 
   async function resolver(veredicto: "aprobado" | "rechazado", nota?: string) {
     try {
@@ -325,10 +344,38 @@ function Fila({ entrada }: { entrada: DiaDePruebaPorEvaluar }) {
               </>
             )}
           </p>
+          {/* Lo que la app no sabe se dice: sin la llegada marcada no hay
+              cómo distinguir al que no vino del que vino y nadie marcó. */}
+          {situacion === "sin_marcar" && (
+            <p className="text-sm font-medium text-pretty">
+              Nadie marcó su llegada ese día.
+            </p>
+          )}
+          {situacion === "sin_salida" && (
+            <p className="text-sm font-medium text-pretty">
+              Llegó, y nadie marcó su salida.
+            </p>
+          )}
         </div>
       </div>
 
-      {rechazando ? (
+      {noLlego ? (
+        <div className="space-y-2">
+          <p className="text-sm text-pretty">
+            {perro.nombre} vuelve a quedar sin día de prueba y su dueño puede
+            agendar otro. El cobro de ese día queda como está: si quieres
+            perdonarlo, se hace en Pagos.
+          </p>
+          <div className="flex gap-2">
+            <Button className="flex-1" disabled={ocupado} onClick={marcarNoLlego}>
+              Confirmar que no llegó
+            </Button>
+            <Button variant="ghost" onClick={() => setNoLlego(false)}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      ) : rechazando ? (
         <div className="space-y-2">
           <Label htmlFor={idNota}>¿Por qué no lo aprobamos?</Label>
           <Input
@@ -377,6 +424,18 @@ function Fila({ entrada }: { entrada: DiaDePruebaPorEvaluar }) {
             No aprobar
           </Button>
         </div>
+      )}
+
+      {/* Solo cuando nadie marcó la llegada: un perro con llegada marcada
+          vino. Va como enlace y abajo, porque es la salida rara. */}
+      {situacion === "sin_marcar" && !noLlego && !rechazando && (
+        <button
+          type="button"
+          onClick={() => setNoLlego(true)}
+          className="text-muted-foreground text-sm underline underline-offset-2"
+        >
+          No llegó
+        </button>
       )}
     </div>
   );
