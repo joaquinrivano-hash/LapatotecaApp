@@ -2295,7 +2295,7 @@ de claude.ai: el artifact es privado.
 
 | Dónde | Qué guarda |
 |---|---|
-| `items/<id>` | `titulo`, `detalle`, `estado` (`listo`, `en_curso`, `pendiente`, `backlog`), `tipo` (`duena`, `decision`, `codigo`, `conversar`; vacío en lo listo), `paginas` y `roles` (listas de ids de la matriz), `ref` (el código de "Dónde quedamos": `C1`, `D3`…), `nota`, `orden`, `actualizado` (`AAAA-MM-DD`) |
+| `items/<id>` | `titulo`, `detalle`, `estado` (`listo`, `en_curso`, `pendiente`, `backlog`), `tipo` (`duena`, `decision`, `codigo`, `conversar`; vacío en lo listo), `paginas` y `roles` (listas de ids de la matriz), `prioridad` (`alta`, `media`, `baja` o vacío; solo en lo que no está listo: ordena los ítems dentro de cada estado), `ref` (el código de "Dónde quedamos": `C1`, `D3`…), `nota`, `orden`, `actualizado` (`AAAA-MM-DD`) |
 | `meta/resumen` | `corte` (la fecha del estado) y `parrafos` (el resumen ejecutivo) |
 
 Los ids de lo cargado el 30-11: `l01`–`l45` lo listo, y el resto con el
