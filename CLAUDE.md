@@ -2309,6 +2309,7 @@ afuera, y se actualiza cuando cambia:
 | Correo saliente | **Resend**, dominio `lapatoteca.cl` verificado (región Brasil). Los tres registros DNS los puso Resend solo, con el *Auto configure* de Vercel. La API key vive en Supabase → Authentication → SMTP, con usuario `resend` y remitente `hola@lapatoteca.cl`. |
 | Buscador de direcciones | Llave de Google Cloud con el correo de la empresa, restringida a los dominios de `lapatoteca.cl`, `*.vercel.app` y `localhost:3000`, y a Maps JavaScript API + Places API (New). |
 | Tablero de seguimiento | Artifact de claude.ai, privado de la cuenta de la dueña: `https://claude.ai/artifact/WKhMbkU5eDzjTRUvVtHUXm`. Resumen ejecutivo, matriz de roles por páginas y los ítems con su estado. Ver "El tablero de seguimiento". |
+| Resumen para la socia | Documento de claude.ai, privado hasta que la dueña lo comparta: `https://claude.ai/artifact/2oTzmToUhsHoqRt9JdZjDe`. La versión ejecutiva del estado al 30-11-2026, sin jerga: qué hace la app, qué cambió, qué depende de la casa, qué hay que decidir y qué no hace todavía. Se edita con el conector de documentos, no publicando archivos. |
 
 Variables en Vercel (proyecto `lapatoteca`, Production y Preview):
 `NEXT_PUBLIC_ORIGEN_DATOS=supabase`, `NEXT_PUBLIC_SUPABASE_URL`,
@@ -2475,11 +2476,76 @@ La regla, la misma que con las migraciones:
   hizo (una variable en Vercel, una migración corrida), es la mejor noticia
   que una sesión va a tener de eso; se anota acá también.
 
+#### Dónde quedamos (30-11-2026)
+
+El corte más reciente. **El estado ítem por ítem está en el tablero** (ver
+arriba); esto es el panorama y lo que una sesión nueva tiene que saber antes
+de tocar nada. Las letras y números (`A2`, `C4`, `D5`…) son los de la
+sección del 11-11, que queda abajo como historia y sigue siendo donde se
+explica cada uno.
+
+`main` está en `2e0f145` con todo el código publicado; `pruebas` y la rama
+de la sesión llevan además dos commits que son solo de este archivo. Las
+**20 migraciones corrieron**. 1.067 tests y 148 comprobaciones de
+aislamiento en verde. En el tablero: **54 de 83 ítems listos, 29 abiertos**
+(13 pendientes y 16 en el backlog).
+
+**Lo que se publicó el 30-11**, con permiso de la dueña para cada subida:
+
+- El veredicto del día de prueba mira si el perro vino, toma la última
+  jornada que no se canceló, y deja marcar "no llegó" (D1, D2, D3).
+- El plan de jardín nace por confirmar y se activa al marcarse pagado (C7),
+  con su migración `plan_por_confirmar`.
+- "Olvidé mi contraseña" con `token_hash`, y la plantilla del correo ya
+  cambiada en Supabase (A6). **Sin probar con un teléfono.**
+- El fichaje con ubicación, con su migración (A7). **Sin probar con un
+  teléfono**, y con el punto de la casa todavía aproximado.
+- `prueba/demo` al día con `main`.
+
+**Lo que le toca a la dueña**, en orden:
+
+1. **Probar en producción** (A2): un día de jardín, una reserva de hotel,
+   una compra y un baño; "olvidé mi contraseña" abriendo el correo en el
+   teléfono; fichar un turno desde el celular; comprar un plan y ver que
+   queda por confirmar hasta marcarlo pagado.
+2. El **punto exacto de la casa** (paso 12 de "Lo que falta hacer afuera").
+3. Una **foto de la pizarra** (E4).
+4. Confirmar la cuenta de la persona invitada al equipo (A4), cargar
+   `GOOGLE_MAPS_SERVER_API_KEY` (A5), desconectar `lapatoteca-app` (A3),
+   confirmar que la demo muestra el selector, y borrar las 11 ramas ya
+   fusionadas —una sesión no tiene permiso para borrar ramas remotas—.
+
+**Decisiones abiertas.** Las dos primeras las tomó una sesión el 30-11 y
+esperan confirmación:
+
+- Qué se cobra cuando un perro **no llega a su día de prueba**. Hoy el
+  cobro queda como está y perdonarlo se decide en Pagos.
+- Si el **plan por confirmar** aplica a los planes ya comprados y sin
+  pagar. Hoy no: no cambian, y los que renueva la cuenta del día 1 tampoco
+  nacen por confirmar.
+- Lo que observa el cuidador en el día de prueba, y cómo llega a quien
+  decide (D6).
+- El pack de más de 15 días contra el pase libre; los topes de 180 días y
+  3 compras; el sexo fijo; el macho sin castrar; las fotos de productos.
+
+**Código que sigue**, sin decisiones de por medio: D4 (nota al aprobar),
+D5 ("¡Te esperamos!" después de la visita), C2 (lo devuelto contado como
+ingreso), C3 (doble toque en "Agendar servicio") y C4 con C6 (la tabla y
+el texto de los planes). Después, lo que hay que conversar antes de
+escribir: tareas del día (E1, con la rama `claude/tareas-del-dia`), la
+pizarra (E4), comidas (E3), ventanas de reportes (E2) y WhatsApp de verdad.
+
+**Lo que no hay que dar por hecho:** el canal de mensajería en producción
+sigue en `simulado`, así que **ningún reporte ni aviso de cobro llega al
+teléfono del dueño**: quedan en la bandeja. Y los pagos se concilian a
+mano, porque no hay pasarela.
+
 #### Dónde quedamos (11-11-2026)
 
-El backlog completo, para retomar sin leer el historial. Lo de más abajo
-("cierre del 22-10") quedó como historia: lo que sigue abierto de ahí está
-copiado acá.
+El backlog completo del 11-11. **Quedó como historia** —el corte vigente
+es el del 30-11, arriba—, pero cada ítem sigue explicado acá. Lo de más
+abajo ("cierre del 22-10") también es historia: lo que seguía abierto de
+ahí está copiado acá.
 
 **A. Afuera del código, lo hace la dueña, en este orden:**
 
@@ -2650,12 +2716,12 @@ producción, con `build`, `lint`, `test` y la prueba de aislamiento en verde.
    `components/shared/politicas-dia-de-prueba.tsx`.
 5. **Desconectar `lapatoteca-app` del repo en Vercel** (paso 10 de "Lo que
    falta hacer afuera"). La dueña lo pidió; una sesión no ve Vercel.
-6. **El fichaje con ubicación** (26-10) está en `pruebas`. Para pasarlo a
-   `main`: correr su migración primero (paso 11) y mandar el punto exacto
+6. ~~**El fichaje con ubicación** (26-10) está en `pruebas`~~ — publicado
+   el 30-11-2026 con su migración corrida. Sigue faltando el punto exacto
    de la casa (paso 12).
-7. **Cambiar la plantilla del correo de "olvidé mi contraseña"** en
-   Supabase (paso 13). Hasta entonces el enlace sigue fallando al abrirlo
-   desde el correo del celular.
+7. ~~**Cambiar la plantilla del correo de "olvidé mi contraseña"**~~ —
+   cambiada el 30-11-2026 (lo dijo la dueña). Falta probarla abriendo el
+   correo en un teléfono.
 
 **Lo que sigue en código**, sugerido y sin empezar:
 
@@ -2807,8 +2873,10 @@ Lo que una sesión no puede hacer sola. Se tacha acá cuando se hace.
     Borrarlo entero es Settings → General → Delete Project, al final.
     **Sin confirmar** que se hizo: desde afuera se ve cuando el bot de
     Vercel deja de nombrar a `lapatoteca-app` en los PR.
-11. **Correr `20261026120000_ubicacion_del_fichaje` en Supabase ANTES de
-    pasar a `main` el fichaje con ubicación.** Con el código nuevo y sin las
+11. ~~**Correr `20261026120000_ubicacion_del_fichaje` en Supabase ANTES de
+    pasar a `main` el fichaje con ubicación.**~~ — **corrida el
+    30-11-2026** y verificada desde afuera; el código se publicó después,
+    el mismo día. Lo que sigue queda como receta. Con el código nuevo y sin las
     columnas, fichar falla. Agrega dos columnas y nada más, así que correrla
     antes no le hace nada a lo publicado. Se confirma desde afuera con el
     truco de la columna: `GET /rest/v1/turnos?select=entrada_ubicacion&limit=1`
@@ -2821,7 +2889,10 @@ Lo que una sesión no puede hacer sola. Se tacha acá cuando se hace.
     (`-33.44…, -70.61…`). Hasta que se corrija, un fichaje en la casa puede
     salir "a 200 m de la casa".
 
-13. **Cambiar la plantilla del correo de "olvidé mi contraseña"** en Supabase
+13. ~~**Cambiar la plantilla del correo de "olvidé mi contraseña"**~~ —
+    **cambiada el 30-11-2026** (lo dijo la dueña), **sin verificar**: falta
+    pedirla en el computador y abrir el correo en el teléfono. Lo que sigue
+    queda como receta, por si hay que rehacerla. Se cambia en Supabase
     → Authentication → Emails → *Reset Password*. Es lo que hace que el
     enlace funcione abriéndolo desde el correo del celular (ver "Y el enlace
     tiene que servir donde se abra"). El código ya acepta los dos formatos,
@@ -2950,8 +3021,9 @@ tema tiene su explicación más arriba en este archivo.
 - **"Olvidé mi contraseña"** cambia la de la cuenta del enlace y no la que
   estaba abierta en el navegador (22-10), y el enlace **sirve abriéndolo
   donde sea** —también en el navegador interno del correo, que es donde más
-  se abre— con el formato `token_hash` (26-10). Falta cambiar la plantilla
-  en Supabase: paso 13 de "Lo que falta hacer afuera".
+  se abre— con el formato `token_hash` (26-10). Publicado el 30-11, con la
+  plantilla del correo ya cambiada en Supabase; falta probarlo con un
+  teléfono.
 - **Lo pagado del día de prueba se devuelve** al cancelar (22-10): aparece en
   "Por devolver", y la pantalla pide la cuenta antes de confirmar, con el
   mismo formulario que el día de jardín.
@@ -2960,11 +3032,30 @@ tema tiene su explicación más arriba en este archivo.
   cliente (ver "Y el que ya era cliente no lo hace").
 - **El fichaje guarda dónde se hizo** (26-10): la planilla dice "en la
   casa" o "a 3 km de la casa", y sin ubicación se ficha igual (ver "Dónde
-  se fichó"). En `pruebas`, esperando su migración.
+  se fichó"). Publicado el 30-11, con su migración corrida.
+- **Lo que el dueño no se salta** (6-11, corrida el 11-11): agendar un día
+  suelto, reservar hotel y comprar en la tienda pasan por funciones de la
+  base, que calculan el precio, revisan la admisión y cuentan el cupo bajo
+  candado. La tienda nace pendiente, como todo lo demás.
+- **Los servicios se piden, no se compran** (6-11): baño, paseos y
+  traslados nacen por confirmar y sin cobro; Administración les pone el
+  valor desde "Servicios por confirmar". Con carrito y la tabla del afiche.
 - **El hotel como el folleto** (11-11): sin el 10% por plan de jardín, los
   paseos con la promo de tres, la tabla del folleto antes de elegir fechas y
   un contador de paseos con menos y más a la vista. Las promociones de los
   precios de referencia van en ámbar.
+- **La demo** (11-11): `prueba/demo`, la app de `main` con datos de
+  mentira. Al día con `main` desde el 30-11.
+- **El veredicto del día de prueba mira si el perro vino** (30-11): el día
+  de hoy entra a la cola cuando se marca la salida, vale la última jornada
+  que no se canceló, y "no llegó" se marca desde la misma fila (ver "Y
+  alguien tiene que cerrarlo").
+- **Comprado no es activado** (30-11): el plan de jardín nace por
+  confirmar y se activa cuando Administración marca el cobro pagado (ver
+  "Planes de jardín").
+- **El tablero de seguimiento** (30-11): un artifact con el resumen, la
+  matriz de roles por páginas y cada ítem con su estado y su prioridad
+  (ver "El tablero de seguimiento").
 
 ## 6. Comandos
 
