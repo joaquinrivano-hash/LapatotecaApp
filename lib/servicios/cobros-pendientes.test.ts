@@ -5,6 +5,7 @@ import { CLAVE_ALMACEN, crearRepositorioLocal } from "@/lib/repo/local";
 import type { RepositorioPatoteca } from "@/lib/repo/tipos";
 import { crearCanalSimulado } from "@/lib/integraciones/mensajeria";
 import { instanteEnHora } from "@/lib/utils/fecha";
+import { calcularPrecioJardin } from "@/lib/rules/precio-jardin";
 import type {
   Cliente,
   EstadiaJardin,
@@ -628,5 +629,87 @@ describe("servicios por confirmar", () => {
 
     expect(pago.monto).toBe(24_000);
     expect(await repo.mensajes.listar()).toEqual([]);
+  });
+});
+
+describe("el día y el retiro tarde se cobran por caminos distintos", () => {
+  // El perro sin reserva que llegó a las 15:00 y se fue a las 20:55.
+  function sinReservaYTarde(indicePerro = 0): EstadiaJardin {
+    return {
+      ...cerrada("20:55"),
+      inicioProgramado: en("15:00"),
+      inicioReal: en("15:00"),
+      cotizacion: calcularPrecioJardin({
+        inicio: en("15:00"),
+        fin: en("20:55"),
+        origen: "dia_suelto",
+        indicePerro,
+      }),
+    };
+  }
+
+  beforeEach(() => montar({ estadiasJardin: [sinReservaYTarde()] }));
+
+  it("el día por cobrar no trae el recargo adentro", async () => {
+    const [dia] = await diasPorCobrar(repo, en("12:00", "2026-06-16"));
+    expect(dia.monto).toBe(16_000);
+
+    const [recargo] = await recargosPorDecidir(repo);
+    expect(recargo.monto).toBe(2_000);
+  });
+
+  it("al dueño se le suma una sola vez", async () => {
+    const [dueno] = await cobrosPendientesPorCliente(repo);
+    expect(dueno.total).toBe(18_000);
+  });
+
+  it("emitir el día no cobra el recargo, que sigue esperando", async () => {
+    const pago = await emitirDiaDeJardin(repo, "est-001", en("12:00", "2026-06-16"));
+    expect(pago.monto).toBe(16_000);
+    expect(await recargosPorDecidir(repo)).toHaveLength(1);
+  });
+
+  it("perdonar el recargo deja el día en su valor", async () => {
+    await perdonarRecargo(repo, "est-001");
+    const [dueno] = await cobrosPendientesPorCliente(repo);
+    expect(dueno.total).toBe(16_000);
+  });
+
+  it("el descuento de segundo perro va sobre el día", async () => {
+    montar({ estadiasJardin: [sinReservaYTarde(1)] });
+    const [dia] = await diasPorCobrar(repo, en("12:00", "2026-06-16"));
+    expect(dia.monto).toBe(12_800);
+  });
+});
+
+describe("el perro que sigue en la casa todavía no tiene precio", () => {
+  const adentro: EstadiaJardin = {
+    ...cerrada("18:00"),
+    finReal: undefined,
+    estado: "presente",
+    cotizacion: calcularPrecioJardin({
+      inicio: en("08:00"),
+      fin: en("11:00"),
+      origen: "dia_suelto",
+      retiroEstimado: true,
+    }),
+  };
+
+  beforeEach(() => montar({ estadiasJardin: [adentro] }));
+
+  it("mientras está adentro, su día no se ofrece para cobrar", async () => {
+    expect(await diasPorCobrar(repo, en("16:00"))).toHaveLength(0);
+  });
+
+  it("y tampoco se puede emitir, con el motivo dicho", async () => {
+    await expect(emitirDiaDeJardin(repo, "est-001", en("16:00"))).rejects.toThrow(
+      /Todavía está en la casa/,
+    );
+  });
+
+  it("si nadie lo cerró, al día siguiente aparece: es la red de seguridad", async () => {
+    const dias = await diasPorCobrar(repo, en("09:00", "2026-06-16"));
+    expect(dias).toHaveLength(1);
+    expect(dias[0].monto).toBe(10_000);
   });
 });

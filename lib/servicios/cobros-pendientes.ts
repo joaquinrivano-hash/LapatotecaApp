@@ -24,7 +24,10 @@ import { despacharArmado } from "@/lib/integraciones/mensajeria/servicio";
 import type { CanalMensajeria } from "@/lib/integraciones/tipos";
 import { calcularPrecioHotel } from "@/lib/rules/precio-hotel";
 import { fechaISO } from "@/lib/utils/fecha";
-import { calcularRecargoFueraDeHorario } from "@/lib/rules/precio-jardin";
+import {
+  calcularRecargoFueraDeHorario,
+  totalDelDiaSinRecargo,
+} from "@/lib/rules/precio-jardin";
 import type { RepositorioPatoteca } from "@/lib/repo/tipos";
 import type {
   Cliente,
@@ -258,24 +261,52 @@ export interface DiaPorCobrar {
  */
 export async function diasPorCobrar(
   repo: RepositorioPatoteca,
+  ahora: InstanteISO = new Date().toISOString(),
 ): Promise<DiaPorCobrar[]> {
   const [estadias, pagos] = await Promise.all([
     repo.estadiasJardin.listar(),
     repo.pagos.listar(),
   ]);
+  const hoy = fechaISO(ahora);
 
   return estadias
     .filter(
       (e) =>
         e.origen === "dia_suelto" &&
         e.estado !== "cancelada" &&
+        !enCursoHoy(e, hoy) &&
         !pagos.some(
           (p) => p.referenciaId === e.id && p.concepto === "dia_suelto",
         ),
     )
-    .map((estadia) => ({ estadia, monto: estadia.cotizacion?.total ?? 0 }))
+    .map((estadia) => ({ estadia, monto: montoDelDia(estadia) }))
     .filter((d) => d.monto > 0)
     .sort((a, b) => a.estadia.fecha.localeCompare(b.estadia.fecha));
+}
+
+/**
+ * El perro sigue en la casa: su día todavía no tiene precio.
+ *
+ * El tramo sale de las horas que estuvo, y eso se sabe al retiro. Ofrecer
+ * cobrarlo antes era emitir la estimación —"menos de 4 h"— de una jornada
+ * que podía terminar siendo de nueve, y un cobro emitido ya no se corrige
+ * solo. Uno de un día anterior que nadie cerró sí aparece: esa es la red de
+ * seguridad, y esconderlo sería perderlo.
+ */
+function enCursoHoy(estadia: EstadiaJardin, hoy: string): boolean {
+  return estadia.estado === "presente" && estadia.fecha === hoy;
+}
+
+/**
+ * Lo que se emite por el día: el día, **sin el retiro tarde**.
+ *
+ * El recargo tiene su propia cola y su propia decisión. Con el total entero
+ * acá, el perro sin reserva que se iba tarde pagaba el recargo adentro del
+ * día —sin que nadie lo decidiera— y otra vez si alguien tocaba "cobrar" en
+ * la cola del recargo.
+ */
+function montoDelDia(estadia: EstadiaJardin): number {
+  return estadia.cotizacion ? totalDelDiaSinRecargo(estadia.cotizacion) : 0;
 }
 
 export async function emitirDiaDeJardin(
@@ -295,7 +326,13 @@ export async function emitirDiaDeJardin(
     throw new DecisionImposible("Ese día ya está cobrado.");
   }
 
-  const monto = estadia.cotizacion?.total ?? 0;
+  if (enCursoHoy(estadia, fechaISO(ahora))) {
+    throw new DecisionImposible(
+      "Todavía está en la casa: el día se cobra cuando se marque su salida, con las horas de verdad.",
+    );
+  }
+
+  const monto = montoDelDia(estadia);
   if (monto <= 0) {
     throw new DecisionImposible("Ese día no tiene nada que cobrar.");
   }

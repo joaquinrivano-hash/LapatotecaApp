@@ -29,6 +29,7 @@ import { calcularPrecioHotel } from "@/lib/rules/precio-hotel";
 import {
   calcularPrecioJardin,
   calcularRecargoFueraDeHorario,
+  recotizarJardin,
 } from "@/lib/rules/precio-jardin";
 import type { RepositorioPatoteca } from "@/lib/repo/tipos";
 import { fechaISO, instanteEn, minutosDelDia } from "@/lib/utils/fecha";
@@ -112,6 +113,10 @@ export async function cargarDiaDeStaff(
  * Volver a llamarla con otra `horaReal` corrige la llegada sin tocar cuándo
  * se marcó por primera vez: lo que se corrige es el dato, no el registro de
  * que alguien lo anotó tarde.
+ *
+ * Y corregir **vuelve a cotizar**, igual que el retiro: de la llegada sale
+ * el tramo del día. Sin eso, el perro que entró sin reserva marcado a las
+ * 20:48 y corregido a las 15:00 seguía valiendo lo de un rato.
  */
 export async function registrarLlegadaJardin(
   repo: RepositorioPatoteca,
@@ -130,13 +135,32 @@ export async function registrarLlegadaJardin(
   // respuesta correcta, no la hora en que alguien la editó.
   const esPrimeraMarca = !estadia?.inicioReal;
 
+  // Corregir la llegada de un perro que YA SE FUE no lo trae de vuelta. La
+  // primera versión ponía "presente" siempre: arreglar la hora de una
+  // jornada cerrada la reabría, el perro volvía a "Adentro" y el cobro se
+  // quedaba con el número de antes.
+  const yaSeFue = estadia?.estado === "finalizada" && Boolean(estadia.finReal);
+
   return repo.estadiasJardin.actualizar(estadiaId, {
     inicioReal: horaReal,
     inicioMarcadoEn: esPrimeraMarca ? ahora : estadia?.inicioMarcadoEn,
     // Va con la hora de marca y por el mismo motivo: corregir un dato no
     // es marcar de nuevo, así que la firma se queda con la de la primera vez.
     inicioMarcadoPor: esPrimeraMarca ? marcadoPor : estadia?.inicioMarcadoPor,
-    estado: "presente",
+    estado: yaSeFue ? "finalizada" : "presente",
+    // La primera marca no toca el precio: lo agendado es lo que el dueño
+    // vio, y el retiro lo va a cotizar con las horas de verdad. Una
+    // corrección sí, porque cambia justamente esas horas.
+    ...(estadia && !esPrimeraMarca
+      ? {
+          cotizacion: recotizarJardin(estadia.cotizacion, {
+            inicio: horaReal,
+            fin: estadia.finReal ?? estadia.finProgramado,
+            origen: estadia.origen,
+            retiroEstimado: !estadia.finReal,
+          }),
+        }
+      : {}),
   });
 }
 
@@ -166,7 +190,9 @@ export async function registrarSalidaJardin(
   const inicio = estadia.inicioReal ?? estadia.inicioProgramado;
   // Todo lo que define plata mira la hora REAL: el tramo del día y el
   // recargo. El momento en que se apretó el botón no cobra nada.
-  const cotizacion = calcularPrecioJardin({
+  // Se RE-cotiza, no se cotiza de cero: el descuento de segundo perro se
+  // decidió al agendar y acá se conserva.
+  const cotizacion = recotizarJardin(estadia.cotizacion, {
     inicio,
     fin: horaReal,
     origen: estadia.origen,
@@ -212,13 +238,18 @@ export async function registrarLlegadaHotel(
 ): Promise<ReservaHotel> {
   const reserva = await repo.reservasHotel.obtener(reservaId);
 
+  // Igual que en el jardín: corregir la llegada de una estadía ya cerrada
+  // no la reabre. El saldo se calcula con las horas reales al emitirlo, así
+  // que la llegada corregida entra sola en la cuenta.
+  const yaSeFue = reserva?.estado === "finalizada" && Boolean(reserva.finReal);
+
   return repo.reservasHotel.actualizar(reservaId, {
     inicioReal: horaReal,
     inicioMarcadoEn: reserva?.inicioReal ? reserva.inicioMarcadoEn : ahora,
     inicioMarcadoPor: reserva?.inicioReal
       ? reserva.inicioMarcadoPor
       : marcadoPor,
-    estado: "en_curso",
+    estado: yaSeFue ? "finalizada" : "en_curso",
   });
 }
 
@@ -298,6 +329,8 @@ export interface OpcionesIngreso {
   ahora?: InstanteISO;
   /** Hora estimada de retiro, en minutos del día. Por defecto, el cierre. */
   finEstimadoMinutos?: number;
+  /** Quién lo registró. Es su marca de llegada, igual que en un check-in. */
+  marcadoPor?: ID;
 }
 
 export interface RevisionIngreso {
@@ -369,11 +402,14 @@ export async function revisarIngreso(
         calcularOcupacionDia(fecha, existentes).pico,
     ),
     planDisponible,
+    // El retiro es una estimación, así que acá no hay recargo: sale de la
+    // hora real de salida, cuando ocurra.
     cotizacionEstimada: calcularPrecioJardin({
       inicio: ahora,
       fin,
       origen,
       indicePerro,
+      retiroEstimado: true,
     }),
     inicio: ahora,
     fin,
@@ -456,6 +492,11 @@ export async function registrarIngreso(
     inicioProgramado: inicio,
     finProgramado: fin,
     inicioReal: inicio,
+    // Registrarlo ES marcar su llegada. Sin esto la marca quedaba vacía, y
+    // al corregir la hora ya no se sabía cuándo se había apretado el botón
+    // ni quién: justo lo que la planilla de turnos cuenta como rastro.
+    inicioMarcadoEn: inicio,
+    inicioMarcadoPor: opciones.marcadoPor,
     origen: planDisponible ? "plan" : "dia_suelto",
     planId: planDisponible?.id,
     estado: "presente",

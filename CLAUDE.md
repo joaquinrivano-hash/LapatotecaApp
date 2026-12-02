@@ -450,6 +450,20 @@ esperando en el backoffice, y **no son la misma cosa**:
   su cobro desde que se agendó. Si una jornada se registró y nunca se cobró,
   aparece acá hasta que alguien la emita.
 
+**El día y el retiro tarde se cobran por caminos distintos** (2-12-2026).
+El desglose de una jornada cerrada trae las dos líneas, pero el día por
+cobrar emite **solo el día** (`totalDelDiaSinRecargo`). Con el total entero,
+el perro sin reserva que se iba tarde pagaba el recargo adentro del día
+—sin que nadie lo decidiera— y otra vez si alguien tocaba "cobrar" en la
+cola del recargo; perdonarlo tampoco lo sacaba del día.
+
+Y **el perro que sigue en la casa todavía no tiene precio**: su día no se
+ofrece para cobrar hasta que se marca la salida, porque el tramo sale de
+las horas que estuvo. Por lo mismo, la estimación que se guarda al
+registrarlo no lleva recargo (`retiroEstimado`): el retiro es una hora
+elegida de una lista, y uno que no ha ocurrido no llega tarde. Si nadie
+cierra la jornada, al día siguiente aparece igual: esa es la red.
+
 **Perdonar deja rastro.** Un recargo perdonado nace como cobro en cero y
 marcado reembolsado, igual que la anulación del día de prueba. Borrarlo sería
 más limpio de mirar y dejaría la cobranza del mes sin poder explicarse: un
@@ -537,6 +551,24 @@ corregirla es arreglar un dato, no marcar de nuevo: ponerle "ahora" le
 inventaría un atraso a quien solo ordenó el registro. Y una estadía vieja, que
 nunca tuvo marca, se queda sin ella — "no se sabe" es la respuesta correcta, no
 la hora en que alguien la editó.
+
+**Corregir la llegada también vuelve a cotizar** (2-12-2026), no solo el
+retiro: de la llegada sale el tramo del día. Se vio en producción con un
+perro sin reserva registrado a las 20:48 y corregido a la hora en que había
+llegado de verdad: el día seguía valiendo "menos de 4 h". La primera marca
+de un día agendado no toca lo cotizado —es lo que el dueño vio—; una
+corrección sí, porque cambia justamente las horas. Y se **re**-cotiza
+(`recotizarJardin`), conservando los descuentos que el día ya tenía: cotizar
+de cero al retiro perdía el de segundo perro, que se decide al agendar.
+
+**Corregir la llegada de un perro que ya se fue no lo trae de vuelta.** La
+primera versión ponía "presente" siempre, así que arreglar la hora de una
+jornada cerrada la reabría: el perro volvía a "Adentro" y el cobro se
+quedaba con el número de antes. Vale igual para el hotel.
+
+**Registrar a un perro sin reserva ES marcar su llegada**, así que deja
+`inicioMarcadoEn` y quién lo hizo. Antes quedaban vacíos, y al corregir la
+hora ya no se sabía cuándo se había apretado el botón.
 
 `describirDesfase` devuelve `null` bajo los
 `NEGOCIO.asistencia.minutosDeMarcaAlDia`: marcar en el instante exacto es
@@ -2539,6 +2571,24 @@ pizarra (E4), comidas (E3), ventanas de reportes (E2) y WhatsApp de verdad.
 sigue en `simulado`, así que **ningún reporte ni aviso de cobro llega al
 teléfono del dueño**: quedan en la bandeja. Y los pagos se concilian a
 mano, porque no hay pasarela.
+
+**Después del corte, el 2-12-2026.** La dueña registró a un perro sin
+reserva a las 20:48 y corrigió la hora de llegada; revisando ese caso
+salieron cuatro errores del cobro del jardín, arreglados en `pruebas` y
+**sin publicar** (falta el permiso para subir a `main`): el recargo se
+cobraba dos veces en el día sin reserva, corregir la llegada no volvía a
+cotizar, corregirla después del retiro reabría la jornada, y el retiro
+perdía el descuento de segundo perro. Ver "La hora que pasó y la hora en
+que se marcó" y "Quién cobra, y cuándo". No tocó la base.
+
+Y uno que **sigue abierto**, del hotel: al marcar la salida, la cotización
+se pisa con una nueva cuyo `abono` es el 50% del total REAL, y el saldo se
+calcula contra ese número y no contra lo que el dueño pagó. Si el perro se
+queda más de lo reservado, se cobra de menos: reservó una noche ($24.000,
+abonó $12.000), se quedó dos ($48.000), y Pagos ofrece emitir $24.000
+cuando el saldo es $36.000. El cuidador ve el número bueno en el aviso; la
+cola, no. Medido con datos el 2-12. Además el retiro del hotel cotiza de
+cero, sin el descuento de segundo perro ni los paseos de 15 minutos.
 
 #### Dónde quedamos (11-11-2026)
 

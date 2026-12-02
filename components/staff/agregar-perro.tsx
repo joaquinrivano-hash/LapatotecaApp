@@ -31,6 +31,7 @@ import {
   registrarIngreso,
   revisarIngreso,
 } from "@/lib/servicios/asistencia";
+import { useSesion } from "@/lib/store/sesion";
 import { cn } from "@/lib/utils";
 import { hhmmDesdeMinutos } from "@/lib/utils/fecha";
 import type { Perro } from "@/lib/types";
@@ -231,6 +232,7 @@ function Revision({
   onListo: () => void;
 }) {
   const { ocupado, ejecutar } = useAccion();
+  const yo = useSesion((s) => s.usuarioId);
   const opciones = opcionesDeRetiro();
   // `opcionesDeRetiro` garantiza al menos una opción, y siempre posterior a
   // ahora. El `19 * 60` que había acá era un precio de negocio hardcodeado
@@ -251,6 +253,8 @@ function Revision({
         perroId: perro.id,
         finEstimadoMinutos: retiro,
         forzar,
+        // Registrarlo es marcar su llegada: lleva la firma de quien lo hizo.
+        marcadoPor: yo,
       }),
     );
     toast.success(`${perro.nombre} quedó adentro`, {
