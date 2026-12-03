@@ -674,7 +674,8 @@ export interface ItemDeCarrito {
 }
 
 /**
- * Cierra la compra: descuenta stock y deja la orden pagada.
+ * Cierra la compra: descuenta stock y deja la orden y su cobro pendientes,
+ * hasta que Administración marque la transferencia.
  *
  * Si un producto no alcanza, se compra lo que hay en vez de fallar entera:
  * en una tienda de mostrador eso es lo que pasa de verdad.

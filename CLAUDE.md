@@ -2657,9 +2657,10 @@ producción, con `build`, `lint`, `test` y la prueba de aislamiento en verde.
 
 **Lo que sigue en código**, sugerido y sin empezar:
 
-- **La tienda no funciona en la nube**: la orden nace "pagada" con un webpay
-  que no existe y la base rechaza el cobro (ver "Decisiones de producto
-  abiertas"). Es lo más urgente: hoy un dueño no puede comprar.
+- ~~**La tienda no funciona en la nube**: la orden nace "pagada" con un webpay
+  que no existe y la base rechaza el cobro~~ — arreglado el 6-11 con
+  `comprar_en_tienda` (`lo_que_el_dueno_no_se_salta`, corrida el 11-11): la
+  orden y su cobro nacen pendientes y el precio lo pone la vitrina.
 - **El tablero cuenta lo devuelto como ingreso.** `lib/servicios/panel.ts`
   suma `pago.monto` sin mirar el estado, así que un cobro reembolsado con
   monto —una devolución pendiente o ya hecha— infla el ingreso del día, el
