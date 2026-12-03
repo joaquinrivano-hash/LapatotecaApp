@@ -22,7 +22,11 @@
 import { armarMensajeDeCobro } from "@/lib/integraciones/mensajeria/armado";
 import { despacharArmado } from "@/lib/integraciones/mensajeria/servicio";
 import type { CanalMensajeria } from "@/lib/integraciones/tipos";
-import { calcularPrecioHotel } from "@/lib/rules/precio-hotel";
+import {
+  abonoCobrado,
+  cotizarSalidaHotel,
+  saldoHotel,
+} from "@/lib/rules/precio-hotel";
 import { fechaISO } from "@/lib/utils/fecha";
 import {
   calcularRecargoFueraDeHorario,
@@ -354,16 +358,19 @@ export interface SaldoPorEmitir {
   saldo: number;
 }
 
-/** Lo que falta por cobrar de una estadía de hotel ya cerrada. */
-function saldoDe(reserva: ReservaHotel): number {
+/**
+ * Lo que falta por cobrar de una estadía de hotel ya cerrada.
+ *
+ * El total se vuelve a cotizar con las horas reales —así una hora corregida
+ * entra sola— conservando lo acordado al reservar. Y el abono es **el que se
+ * cobró**, leído de `pagos`: la cotización guardada no sirve de fuente,
+ * porque el retiro la reescribe y durante un tiempo le pisó el abono con la
+ * mitad del total real. Ver `abonoCobrado`.
+ */
+function saldoDe(reserva: ReservaHotel, pagos: readonly Pago[]): number {
   if (!reserva.finReal) return 0;
-  const inicio = reserva.inicioReal ?? reserva.inicioProgramado;
-  const total = calcularPrecioHotel({
-    inicio,
-    fin: reserva.finReal,
-    paseosContratados: reserva.paseosContratados,
-  }).total;
-  return Math.max(0, total - (reserva.cotizacion.abono ?? 0));
+  const total = cotizarSalidaHotel(reserva, reserva.finReal).total;
+  return saldoHotel(total, abonoCobrado(reserva, pagos));
 }
 
 export async function saldosPorEmitir(
@@ -382,7 +389,7 @@ export async function saldosPorEmitir(
           (p) => p.referenciaId === r.id && p.concepto === "saldo_hotel",
         ),
     )
-    .map((reserva) => ({ reserva, saldo: saldoDe(reserva) }))
+    .map((reserva) => ({ reserva, saldo: saldoDe(reserva, pagos) }))
     .filter((s) => s.saldo > 0)
     .sort((a, b) =>
       (a.reserva.finReal ?? "").localeCompare(b.reserva.finReal ?? ""),
@@ -406,7 +413,7 @@ export async function emitirSaldoHotel(
     throw new DecisionImposible("El saldo de esa estadía ya se emitió.");
   }
 
-  const saldo = saldoDe(reserva);
+  const saldo = saldoDe(reserva, pagos);
   if (saldo <= 0) {
     throw new DecisionImposible("Esa estadía no dejó saldo por cobrar.");
   }

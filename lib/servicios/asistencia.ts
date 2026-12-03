@@ -25,7 +25,11 @@ import {
   type OcupanteRango,
   type ResultadoCapacidad,
 } from "@/lib/rules/capacidad";
-import { calcularPrecioHotel } from "@/lib/rules/precio-hotel";
+import {
+  abonoCobrado,
+  cotizarSalidaHotel,
+  saldoHotel,
+} from "@/lib/rules/precio-hotel";
 import {
   calcularPrecioJardin,
   calcularRecargoFueraDeHorario,
@@ -239,9 +243,9 @@ export async function registrarLlegadaHotel(
   const reserva = await repo.reservasHotel.obtener(reservaId);
 
   // Igual que en el jardín: corregir la llegada de una estadía ya cerrada
-  // no la reabre. El saldo se calcula con las horas reales al emitirlo, así
-  // que la llegada corregida entra sola en la cuenta.
-  const yaSeFue = reserva?.estado === "finalizada" && Boolean(reserva.finReal);
+  // no la reabre.
+  const cerrada =
+    reserva?.estado === "finalizada" && reserva.finReal ? reserva : null;
 
   return repo.reservasHotel.actualizar(reservaId, {
     inicioReal: horaReal,
@@ -249,21 +253,45 @@ export async function registrarLlegadaHotel(
     inicioMarcadoPor: reserva?.inicioReal
       ? reserva.inicioMarcadoPor
       : marcadoPor,
-    estado: yaSeFue ? "finalizada" : "en_curso",
+    estado: cerrada ? "finalizada" : "en_curso",
+    // Y si ya se fue, vuelve a cotizar: de la llegada salen las noches. El
+    // saldo se calcula igual con las horas reales al emitirlo, pero el
+    // desglose guardado tiene que decir lo mismo que se va a cobrar.
+    ...(cerrada
+      ? {
+          cotizacion: cotizarSalidaHotel(
+            { ...cerrada, inicioReal: horaReal },
+            cerrada.finReal!,
+          ),
+        }
+      : {}),
   });
 }
 
 export interface ResultadoSalidaHotel {
   reserva: ReservaHotel;
-  /** Diferencia contra lo cotizado al reservar. Positiva = se pasó. */
+  /**
+   * Diferencia contra lo que estaba cotizado hasta ahora. Positiva = se pasó.
+   *
+   * En la primera salida eso es lo cotizado al reservar. Al corregir la hora
+   * es contra la salida anterior: lo reservado ya no está guardado.
+   */
   diferencia: number;
   /**
    * Lo que queda por cobrar contra el abono. Está CALCULADO, no emitido: el
-   * cobro lo crea Administración desde el backoffice.
+   * cobro lo crea Administración desde el backoffice, y lo vuelve a calcular
+   * ahí con el cobro del abono a la vista (`saldosPorEmitir`).
    */
   saldoPorCobrar: number;
 }
 
+/**
+ * Cierra la estadía con la hora REAL de retiro y vuelve a cotizar.
+ *
+ * Se RE-cotiza, no se cotiza de cero: cambian las noches y las horas
+ * adicionales, y se conservan el descuento de segundo perro, los paseos de
+ * las dos duraciones y el abono que se acordó al reservar (`recotizarHotel`).
+ */
 export async function registrarSalidaHotel(
   repo: RepositorioPatoteca,
   reservaId: ID,
@@ -276,14 +304,12 @@ export async function registrarSalidaHotel(
   const reserva = await repo.reservasHotel.obtener(reservaId);
   if (!reserva) throw new Error(`No existe la reserva ${reservaId}`);
 
-  const inicio = reserva.inicioReal ?? reserva.inicioProgramado;
-  const cotizacionOriginal = reserva.cotizacion;
+  const cotizacionAnterior = reserva.cotizacion;
+  const cotizacion = cotizarSalidaHotel(reserva, horaReal);
 
-  const cotizacion = calcularPrecioHotel({
-    inicio,
-    fin: horaReal,
-    paseosContratados: reserva.paseosContratados,
-  });
+  // Se leen ANTES de escribir la salida: si esta lectura falla, que falle
+  // sin dejar la estadía cerrada y a quien la marcó mirando un error.
+  const pagos = await repo.pagos.porCliente(reserva.clienteId);
 
   const actualizada = await repo.reservasHotel.actualizar(reservaId, {
     finReal: horaReal,
@@ -293,17 +319,21 @@ export async function registrarSalidaHotel(
     cotizacion,
   });
 
-  // El abono ya se pagó al reservar; lo que queda es el saldo contra el total
-  // recalculado con la hora real de salida.
-  const abono = cotizacionOriginal.abono ?? 0;
-  const saldoPorCobrar = Math.max(0, cotizacion.total - abono);
+  // Lo que queda es el total con la hora real de salida menos el abono que
+  // se cobró al reservar. El abono sale del COBRO y no de la cotización: es
+  // lo que el dueño pagó, y marcar la salida dos veces no lo mueve. Quien no
+  // ve los abonos —el cuidador— lo recibe de la cotización, que lo conserva.
+  const saldoPorCobrar = saldoHotel(
+    cotizacion.total,
+    abonoCobrado(reserva, pagos),
+  );
 
   // Igual que en el jardín: el cuidador registra la salida y el saldo queda
   // calculado, pero el cobro lo emite Administración desde el backoffice. El
   // que recibe al perro en la puerta no emite documentos.
   return {
     reserva: actualizada,
-    diferencia: cotizacion.total - cotizacionOriginal.total,
+    diferencia: cotizacion.total - cotizacionAnterior.total,
     saldoPorCobrar,
   };
 }
