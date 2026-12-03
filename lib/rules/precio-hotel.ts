@@ -18,7 +18,13 @@ import {
 } from "@/lib/rules/descuentos";
 import { horasEntre } from "@/lib/utils/fecha";
 import { redondearCLP } from "@/lib/utils/moneda";
-import type { Cotizacion, InstanteISO, LineaCotizacion } from "@/lib/types";
+import type {
+  Cotizacion,
+  InstanteISO,
+  LineaCotizacion,
+  Pago,
+  ReservaHotel,
+} from "@/lib/types";
 
 export interface EntradaPrecioHotel {
   inicio: InstanteISO;
@@ -92,20 +98,40 @@ export function descuentoPorDuracion(
 ): DescuentoSolicitado | null {
   if (bloques >= NEGOCIO.hotel.nochesParaDescuento15) {
     return {
-      concepto: `Desde ${NEGOCIO.hotel.nochesParaDescuento15} noches`,
+      concepto: conceptoDeDuracion(NEGOCIO.hotel.nochesParaDescuento15),
       porcentaje: DESCUENTOS.hotelDesde14Noches,
     };
   }
   if (bloques >= NEGOCIO.hotel.nochesParaDescuento10) {
     return {
-      concepto: `Desde ${NEGOCIO.hotel.nochesParaDescuento10} noches`,
+      concepto: conceptoDeDuracion(NEGOCIO.hotel.nochesParaDescuento10),
       porcentaje: DESCUENTOS.hotelDesde7Noches,
     };
   }
   return null;
 }
 
-export function calcularPrecioHotel(entrada: EntradaPrecioHotel): Cotizacion {
+/** El nombre del descuento por duración: por él se lo reconoce guardado. */
+function conceptoDeDuracion(noches: number): string {
+  return `Desde ${noches} noches`;
+}
+
+/**
+ * Si un descuento de un desglose guardado es el de duración.
+ *
+ * Se reconoce por la forma del nombre y no por los umbrales de hoy: si algún
+ * día "desde 7 noches" pasa a ser "desde 5", una reserva guardada con el
+ * nombre viejo tiene que seguir reconociéndose, o al retiro llevaría los dos.
+ */
+function esDescuentoDeDuracion(concepto: string): boolean {
+  return /^Desde \d+ noches$/.test(concepto);
+}
+
+/** Las líneas de una estadía y sus noches: lo que sale de las horas. */
+function lineasDeHotel(entrada: Omit<EntradaPrecioHotel, "indicePerro">): {
+  lineas: LineaCotizacion[];
+  bloques: number;
+} {
   const { bloques, horasExtraCobradas } = desglosarEstadiaHotel(
     entrada.inicio,
     entrada.fin,
@@ -137,6 +163,12 @@ export function calcularPrecioHotel(entrada: EntradaPrecioHotel): Cotizacion {
     ...lineasDePaseos(entrada.paseosContratados ?? 0, 30),
   );
 
+  return { lineas, bloques };
+}
+
+export function calcularPrecioHotel(entrada: EntradaPrecioHotel): Cotizacion {
+  const { lineas, bloques } = lineasDeHotel(entrada);
+
   // El plan de jardín ya no descuenta el hotel: el folleto no lo da, y la
   // dueña lo confirmó el 11-11-2026.
   const cotizacion = construirCotizacion(
@@ -153,6 +185,120 @@ export function calcularPrecioHotel(entrada: EntradaPrecioHotel): Cotizacion {
 /** La fracción del total que se paga al reservar. */
 export function calcularAbono(total: number): number {
   return redondearCLP(total * NEGOCIO.hotel.fraccionAbono);
+}
+
+/* ── El retiro: la estadía con sus horas de verdad ─────────────────── */
+
+/**
+ * Vuelve a cotizar una estadía con otras horas, **conservando lo que se
+ * acordó al reservar**.
+ *
+ * Es lo que hace el retiro, y también corregir una hora. De las horas sale
+ * lo que se recalcula: las noches, las horas adicionales y el descuento por
+ * duración —quien reservó seis noches y se quedó siete se lo ganó, y al
+ * revés lo pierde—. Lo demás no cambia:
+ *
+ *   · Los **otros descuentos**, que en la práctica es el de segundo perro.
+ *     Se decide al reservar, mirando quién más viene ese día, y al retiro ya
+ *     no hay cómo saber cuál de los dos era el segundo. Cotizar de cero acá
+ *     se lo quitaba.
+ *   · El **abono**. Es el 50% de lo que se cotizó AL RESERVAR, que es lo que
+ *     se le cobró al dueño; no el 50% de lo que terminó costando. La primera
+ *     versión lo recalculaba, y el saldo salía contra un abono que nadie
+ *     había pagado.
+ *
+ * El orden de la cascada se mantiene: duración primero, después el resto.
+ * Y es repetible: cotizar dos veces con las mismas horas da lo mismo, que es
+ * lo que deja corregir una hora las veces que haga falta.
+ */
+export function recotizarHotel(
+  anterior: Cotizacion,
+  entrada: Omit<EntradaPrecioHotel, "indicePerro">,
+): Cotizacion {
+  const { lineas, bloques } = lineasDeHotel(entrada);
+
+  const acordados = anterior.descuentos
+    .filter((d) => !esDescuentoDeDuracion(d.concepto))
+    .map(({ concepto, porcentaje }) => ({ concepto, porcentaje }));
+
+  const cotizacion = construirCotizacion(lineas, [
+    ...soloAplicables([descuentoPorDuracion(bloques)]),
+    ...acordados,
+  ]);
+
+  return anterior.abono === undefined
+    ? cotizacion
+    : { ...cotizacion, abono: anterior.abono };
+}
+
+/**
+ * Lo que vale una estadía según cuándo se fue el perro.
+ *
+ * La usan el retiro y la cola de saldos, y por eso recibe la reserva entera:
+ * cuando cada uno armaba su entrada, los dos se olvidaron de los paseos de
+ * 15 minutos.
+ */
+export function cotizarSalidaHotel(
+  reserva: Pick<
+    ReservaHotel,
+    | "cotizacion"
+    | "inicioProgramado"
+    | "inicioReal"
+    | "paseosContratados"
+    | "paseosCortosContratados"
+  >,
+  fin: InstanteISO,
+): Cotizacion {
+  return recotizarHotel(reserva.cotizacion, {
+    inicio: reserva.inicioReal ?? reserva.inicioProgramado,
+    fin,
+    paseosContratados: reserva.paseosContratados,
+    paseosCortosContratados: reserva.paseosCortosContratados,
+  });
+}
+
+/**
+ * Lo que ya se le cobró al dueño como abono de esta reserva.
+ *
+ * La fuente es **el cobro**, no la cotización: el abono existe en `pagos`
+ * desde que se reservó, con el monto que el dueño vio y transfirió, y nada
+ * de lo que pase después con la estadía lo cambia. La cotización guardada sí
+ * cambia —el retiro la vuelve a escribir—, y durante un tiempo eso incluyó
+ * su `abono`: las estadías cerradas antes de este arreglo lo tienen pisado
+ * con la mitad del total REAL. Leyendo el cobro, esas también salen bien.
+ *
+ * Cuenta el abono pagado **y el que sigue pendiente**: ese cobro se debe por
+ * su cuenta, así que restarlo del saldo es lo que evita cobrarlo dos veces.
+ * El reembolsado no cuenta: esa plata volvió, o está por volver.
+ *
+ * Si no se ve ningún cobro de abono se toma el de la cotización, que ya no
+ * se pisa. No es un caso raro: el cuidador no ve los abonos —la base le
+ * muestra solo los cobros de su turno—, y el aviso que recibe al marcar la
+ * salida se calcula con lo que tiene a la vista.
+ */
+export function abonoCobrado(
+  reserva: Pick<ReservaHotel, "id" | "cotizacion">,
+  pagos: readonly Pago[],
+): number {
+  const abonos = pagos.filter(
+    (p) => p.concepto === "abono_hotel" && p.referenciaId === reserva.id,
+  );
+  if (abonos.length === 0) return reserva.cotizacion.abono ?? 0;
+
+  return abonos
+    .filter((p) => p.estado !== "reembolsado")
+    .reduce((suma, p) => suma + p.monto, 0);
+}
+
+/**
+ * Lo que falta por cobrar: el total real menos el abono ya cobrado.
+ *
+ * Nunca es negativo. Si el perro se fue antes y el abono cubre más que la
+ * estadía, acá no nace una devolución: eso no está definido en el folleto y
+ * lo conversa Administración.
+ */
+export function saldoHotel(totalReal: number, abono: number): number {
+  return Math.max(0, totalReal - abono);
 }
 
 export interface ResultadoDevolucion {
