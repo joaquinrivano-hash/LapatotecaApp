@@ -90,6 +90,12 @@ export interface RecargoFueraDeHorario {
  * Recargo por retiro tarde, medido contra el cierre del jardín y calculado
  * desde el check-out REAL. Los primeros 15 minutos son de gracia; después se
  * cobra cada hora iniciada.
+ *
+ * **Es del perro que vino en horario.** El que llegó cuando el jardín ya
+ * había cerrado no se "pasó" de nada: paga las horas que estuvo, como un
+ * día suelto, y si llegó de noche, el recargo por llegada
+ * (`recargo-llegada.ts`). Cobrarle además cada hora desde las 19:00 era
+ * cobrarle horas en las que ni siquiera estaba.
  */
 export function calcularRecargoFueraDeHorario(
   inicio: InstanteISO,
@@ -99,6 +105,10 @@ export function calcularRecargoFueraDeHorario(
     fechaISO(inicio),
     NEGOCIO.jardin.horaCierre * 60,
   );
+  if (minutosEntre(cierre, inicio) >= 0) {
+    return { horas: 0, monto: 0, minutosPasados: 0 };
+  }
+
   const minutosPasados = minutosEntre(cierre, finReal);
 
   if (minutosPasados <= NEGOCIO.jardin.minutosGracia) {

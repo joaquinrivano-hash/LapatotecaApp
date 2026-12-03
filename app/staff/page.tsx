@@ -18,6 +18,7 @@ import {
 import { FicharTurno } from "@/components/staff/fichar-turno";
 import { useSesion } from "@/lib/store/sesion";
 import { AgregarPerro } from "@/components/staff/agregar-perro";
+import { avisarLlegada } from "@/components/staff/aviso-llegada";
 import { FichaPerro } from "@/components/staff/ficha-perro";
 import { itemsDelDia } from "@/components/staff/items";
 import { useAccion, useConsulta } from "@/lib/hooks/use-consulta";
@@ -68,7 +69,7 @@ export default function Hoy() {
         await registrarLlegadaJardin(repo, item.id, ahora, ahora, yo);
       }
     });
-    toast.success(`Llegó ${item.perro.nombre}`);
+    avisarLlegada(item.perro.nombre, ahora);
   }
 
   async function seFue(item: ItemAsistencia) {

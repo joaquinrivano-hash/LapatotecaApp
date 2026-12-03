@@ -9,12 +9,13 @@ import { useAccion, useConsulta } from "@/lib/hooks/use-consulta";
 import {
   cobrarPendiente,
   cobrosPendientesPorCliente,
-  perdonarRecargo,
+  perdonarPendiente,
+  sePuedePerdonar,
   type ClienteConPendientes,
   type Pendiente,
 } from "@/lib/servicios/cobros-pendientes";
 import { crearCanalMensajeria } from "@/lib/integraciones/mensajeria";
-import { formatearFechaCorta } from "@/lib/utils/fecha";
+import { formatearFechaCorta, formatearHora } from "@/lib/utils/fecha";
 
 /**
  * Lo que el turno del cuidador dejó esperando, agrupado por dueño.
@@ -91,6 +92,10 @@ const DUENOS_VISIBLES = 5;
 
 const QUE_ES: Record<Pendiente["tipo"], (p: Pendiente) => string> = {
   recargo: (p) => `Retiro ${p.horas} h fuera de horario`,
+  llegada: (p) =>
+    p.llegada
+      ? `Llegó fuera de horario, a las ${formatearHora(p.llegada)}`
+      : "Llegada fuera de horario",
   saldo_hotel: () => "Saldo de hotel",
   dia: () => "Día de jardín sin cobrar",
 };
@@ -170,16 +175,17 @@ function Dueno({
               >
                 <Check /> Cobrar
               </Button>
-              {/* Perdonar es solo del recargo: un saldo de hotel o un día ya
-                  usado no son una decisión, son una deuda. */}
-              {pendiente.tipo === "recargo" && (
+              {/* Perdonar es solo de los recargos (retiro tarde o llegada
+                  de noche): un saldo de hotel o un día ya usado no son una
+                  decisión, son una deuda. */}
+              {sePuedePerdonar(pendiente) && (
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={ocupado}
                   onClick={async () => {
                     await ejecutar((repo) =>
-                      perdonarRecargo(repo, pendiente.referenciaId),
+                      perdonarPendiente(repo, pendiente),
                     );
                     toast("Recargo perdonado", {
                       description:

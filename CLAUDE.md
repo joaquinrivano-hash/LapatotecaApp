@@ -79,6 +79,39 @@ Se validan antes de permitir cualquier reserva:
   minutos de gracia, calculado desde el **check-out real** registrado por staff.
   **No se cobra solo**: queda calculado esperando que Administración decida si
   lo cobra o lo perdona. Ver "Quién cobra, y cuándo".
+  **Es del perro que vino en horario**: el que llegó con el jardín ya
+  cerrado paga las horas que estuvo, como un día suelto, y no este recargo.
+
+### Llegar fuera del horario de atención
+
+Lo definió la dueña el 2-12-2026. Es otra cosa que el retiro tarde, y no se
+suman: aquel es por hora y es del que vino en horario; este es un monto fijo
+según **la hora real de llegada**, porque lo que cuesta es abrir la puerta a
+esa hora y no cuánto rato se quede el perro.
+
+| Llega entre | Recargo |
+|---|---|
+| 21:00 y 22:00 | $5.000 |
+| 22:00 y 23:00 | $8.000 |
+| 23:00 y 00:00 | $12.000 |
+
+- **Vale para cualquier perro**: con reserva o sin ella, de jardín o de
+  hotel. Mira la llegada real, nunca la agendada.
+- **Entre las 19:00 y las 21:00 no hay recargo.** El perro sin reserva que
+  llega a las 20:48 paga su día por horas y nada más.
+- **De medianoche a la apertura no hay tarifa definida**, así que ahí la app
+  no cobra nada sola. Ponerle el último tramo habría cobrado $12.000 al que
+  deja a su perro a las 6:50 para un jardín que abre a las 7.
+- Los montos viven en `PRECIOS.llegadaFueraDeHorario` y la regla en
+  `lib/rules/recargo-llegada.ts`.
+- **Tampoco se cobra solo**: es una decisión de Administración, igual que el
+  retiro tarde (ver "Quién cobra, y cuándo").
+
+**Sin decidir todavía**: qué paga el perro que llega de noche sin reserva y
+**se queda a dormir**. La dueña contestó "solo le cobraría hotel, $1.000 la
+hora", y eso se puede leer de dos maneras (una noche de hotel, o las horas
+a $1.000 cada una). Hoy la app lo trata como un día de jardín por horas más
+el recargo por llegada: hay que preguntarle antes de tocarlo.
 
 ### Planes de jardín
 
@@ -369,6 +402,7 @@ Entonces, cuándo nace cada cobro:
 | Día de prueba | Al agendarlo |
 | Hotel | **50% al reservar**, saldo al retiro según la salida real |
 | Recargo fuera de horario | **Nunca solo**: lo decide Administración |
+| Llegada fuera del horario de atención | **Nunca sola**: lo decide Administración, con la visita ya cerrada |
 | Ingreso no planificado | Lo emite Administración después |
 | Servicio spot (spa, paseo, traslado) | **Nunca al agendarlo**: la casa confirma el valor y ahí lo emite |
 | Tienda | Al comprar, por adelantado (nace pendiente: no hay pasarela) |
@@ -435,7 +469,7 @@ porque es al revés —ahí entra plata, acá sale— y juntarlas haría fácil
 confundir cobrarle a alguien con devolverle. Una promesa que no aparece en
 ninguna pantalla es una promesa que no se cumple.
 
-`lib/servicios/cobros-pendientes.ts` junta las tres colas que quedan
+`lib/servicios/cobros-pendientes.ts` junta las colas que quedan
 esperando en el backoffice, y **no son la misma cosa**:
 
 - El **recargo fuera de horario** es una DECISIÓN. El pack cubre el día, no
@@ -463,6 +497,19 @@ las horas que estuvo. Por lo mismo, la estimación que se guarda al
 registrarlo no lleva recargo (`retiroEstimado`): el retiro es una hora
 elegida de una lista, y uno que no ha ocurrido no llega tarde. Si nadie
 cierra la jornada, al día siguiente aparece igual: esa es la red.
+
+**La llegada de noche es la cuarta cola** (`llegadasPorDecidir`), y es una
+DECISIÓN como el retiro tarde: cobrar o perdonar, y perdonada deja su cobro
+en cero. Se ofrece recién con la visita cerrada —del jardín o del hotel—,
+porque mientras el perro está en la casa la llegada todavía se puede
+corregir y un cobro emitido no se corrige solo. Son dos conceptos de cobro,
+`recargo_llegada_jardin` y `recargo_llegada_hotel`, y no uno, para que el
+tablero sepa a qué línea sumarlo. No necesitó migración: `pagos.concepto` es
+texto libre y lo emite Administración.
+
+En `/staff` se avisa al marcar la llegada ("Llegó Fliki, fuera de horario.
+Queda anotado para Administración") y **sin el monto**, por lo mismo que el
+retiro tarde.
 
 **Perdonar deja rastro.** Un recargo perdonado nace como cobro en cero y
 marcado reembolsado, igual que la anulación del día de prueba. Borrarlo sería
@@ -2580,6 +2627,12 @@ cobraba dos veces en el día sin reserva, corregir la llegada no volvía a
 cotizar, corregirla después del retiro reabría la jornada, y el retiro
 perdía el descuento de segundo perro. Ver "La hora que pasó y la hora en
 que se marcó" y "Quién cobra, y cuándo". No tocó la base.
+
+Ese mismo día la dueña definió el **recargo por llegar fuera del horario de
+atención** ($5.000, $8.000 y $12.000 desde las 21:00) y que el perro que
+llega con el jardín cerrado no paga retiro tarde. Hecho y en `pruebas`,
+también sin publicar. Ver "Llegar fuera del horario de atención", que deja
+anotada una pregunta abierta: qué paga el que se queda a dormir.
 
 Y uno que **sigue abierto**, del hotel: al marcar la salida, la cotización
 se pisa con una nueva cuyo `abono` es el 50% del total REAL, y el saldo se

@@ -28,6 +28,7 @@ import {
   calcularRecargoFueraDeHorario,
   totalDelDiaSinRecargo,
 } from "@/lib/rules/precio-jardin";
+import { calcularRecargoPorLlegada } from "@/lib/rules/recargo-llegada";
 import type { RepositorioPatoteca } from "@/lib/repo/tipos";
 import type {
   Cliente,
@@ -242,6 +243,151 @@ export async function perdonarRecargo(
   ahora: InstanteISO = new Date().toISOString(),
 ): Promise<Pago> {
   return decidirRecargo(repo, estadiaId, 0, ahora);
+}
+
+/* ── La llegada fuera del horario de atención ─────────────────────── */
+
+/**
+ * El perro que llegó de noche, con reserva o sin ella, de jardín o de hotel.
+ *
+ * Es una DECISIÓN, igual que el retiro tarde: se cobra o se perdona, y
+ * perdonar deja su cobro en cero. Sale de la hora REAL de llegada, así que
+ * se ofrece recién con la visita cerrada: mientras el perro está en la casa
+ * la llegada todavía se puede corregir, y un cobro emitido no se corrige
+ * solo.
+ */
+export interface LlegadaPorDecidir {
+  linea: "jardin" | "hotel";
+  /** La estadía o la reserva. */
+  referenciaId: ID;
+  clienteId: ID;
+  perroId: ID;
+  /** El día en que se cerró la visita: con ese se ordena la cola. */
+  fecha: FechaISO;
+  llegada: InstanteISO;
+  /** "22:00 a 23:00". */
+  tramo: string;
+  monto: number;
+}
+
+const CONCEPTO_DE_LLEGADA = {
+  jardin: "recargo_llegada_jardin",
+  hotel: "recargo_llegada_hotel",
+} as const;
+
+function llegadaDecidida(pagos: Pago[], llegada: LlegadaPorDecidir): boolean {
+  return pagos.some(
+    (p) =>
+      p.referenciaId === llegada.referenciaId &&
+      p.concepto === CONCEPTO_DE_LLEGADA[llegada.linea],
+  );
+}
+
+function llegadaDeEstadia(estadia: EstadiaJardin): LlegadaPorDecidir | null {
+  if (estadia.estado !== "finalizada" || !estadia.inicioReal) return null;
+  const recargo = calcularRecargoPorLlegada(estadia.inicioReal);
+  if (!recargo) return null;
+  return {
+    linea: "jardin",
+    referenciaId: estadia.id,
+    clienteId: estadia.clienteId,
+    perroId: estadia.perroId,
+    fecha: estadia.fecha,
+    llegada: estadia.inicioReal,
+    ...recargo,
+  };
+}
+
+function llegadaDeReserva(reserva: ReservaHotel): LlegadaPorDecidir | null {
+  if (reserva.estado !== "finalizada" || !reserva.inicioReal) return null;
+  const recargo = calcularRecargoPorLlegada(reserva.inicioReal);
+  if (!recargo) return null;
+  return {
+    linea: "hotel",
+    referenciaId: reserva.id,
+    clienteId: reserva.clienteId,
+    perroId: reserva.perroId,
+    fecha: fechaISO(reserva.finReal ?? reserva.inicioReal),
+    llegada: reserva.inicioReal,
+    ...recargo,
+  };
+}
+
+export async function llegadasPorDecidir(
+  repo: RepositorioPatoteca,
+): Promise<LlegadaPorDecidir[]> {
+  const [estadias, reservas, pagos] = await Promise.all([
+    repo.estadiasJardin.listar(),
+    repo.reservasHotel.listar(),
+    repo.pagos.listar(),
+  ]);
+
+  return [
+    ...estadias.map(llegadaDeEstadia),
+    ...reservas.map(llegadaDeReserva),
+  ]
+    .filter((l): l is LlegadaPorDecidir => l !== null)
+    .filter((l) => !llegadaDecidida(pagos, l))
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+
+/** La llegada de una estadía o una reserva, la que sea ese id. */
+async function llegadaDe(
+  repo: RepositorioPatoteca,
+  referenciaId: ID,
+): Promise<LlegadaPorDecidir> {
+  const estadia = await repo.estadiasJardin.obtener(referenciaId);
+  const reserva = estadia ? null : await repo.reservasHotel.obtener(referenciaId);
+  if (!estadia && !reserva) {
+    throw new DecisionImposible(`No existe la visita ${referenciaId}`);
+  }
+
+  const llegada = estadia ? llegadaDeEstadia(estadia) : llegadaDeReserva(reserva!);
+  if (!llegada) {
+    throw new DecisionImposible(
+      "Esa llegada no tiene recargo: fue en horario, o la visita sigue abierta.",
+    );
+  }
+  return llegada;
+}
+
+async function decidirLlegada(
+  repo: RepositorioPatoteca,
+  referenciaId: ID,
+  cobrar: boolean,
+  ahora: InstanteISO,
+): Promise<Pago> {
+  const llegada = await llegadaDe(repo, referenciaId);
+  if (llegadaDecidida(await repo.pagos.listar(), llegada)) {
+    throw new DecisionImposible("Esa llegada fuera de horario ya se decidió.");
+  }
+
+  return repo.pagos.crear({
+    clienteId: llegada.clienteId,
+    concepto: CONCEPTO_DE_LLEGADA[llegada.linea],
+    referenciaId,
+    monto: cobrar ? llegada.monto : 0,
+    // Perdonada nace reembolsada en cero, como el retiro tarde: deja
+    // constancia de que hubo algo que decidir y de que alguien lo decidió.
+    estado: cobrar ? "pendiente" : "reembolsado",
+    emitidoEn: ahora,
+  });
+}
+
+export async function cobrarLlegada(
+  repo: RepositorioPatoteca,
+  referenciaId: ID,
+  ahora: InstanteISO = new Date().toISOString(),
+): Promise<Pago> {
+  return decidirLlegada(repo, referenciaId, true, ahora);
+}
+
+export async function perdonarLlegada(
+  repo: RepositorioPatoteca,
+  referenciaId: ID,
+  ahora: InstanteISO = new Date().toISOString(),
+): Promise<Pago> {
+  return decidirLlegada(repo, referenciaId, false, ahora);
 }
 
 /* ── El día de jardín que nadie alcanzó a pagar por adelantado ────── */
@@ -479,7 +625,7 @@ export async function marcarDevolucionTransferida(
 
 /* ── Todo junto, por cliente ───────────────────────────────────────── */
 
-export type TipoPendiente = "recargo" | "saldo_hotel" | "dia";
+export type TipoPendiente = "recargo" | "llegada" | "saldo_hotel" | "dia";
 
 export interface Pendiente {
   tipo: TipoPendiente;
@@ -490,6 +636,8 @@ export interface Pendiente {
   monto: number;
   /** Solo en el recargo: cuántas horas pasadas del cierre. */
   horas?: number;
+  /** Solo en la llegada fuera de horario: a qué hora llegó de verdad. */
+  llegada?: InstanteISO;
 }
 
 export interface ClienteConPendientes {
@@ -513,8 +661,9 @@ export interface ClienteConPendientes {
 export async function cobrosPendientesPorCliente(
   repo: RepositorioPatoteca,
 ): Promise<ClienteConPendientes[]> {
-  const [recargos, saldos, dias, clientes] = await Promise.all([
+  const [recargos, llegadas, saldos, dias, clientes] = await Promise.all([
     recargosPorDecidir(repo),
+    llegadasPorDecidir(repo),
     saldosPorEmitir(repo),
     diasPorCobrar(repo),
     repo.clientes.listar(),
@@ -528,6 +677,14 @@ export async function cobrosPendientesPorCliente(
       fecha: estadia.fecha,
       monto,
       horas,
+    })),
+    ...llegadas.map(({ referenciaId, perroId, fecha, monto, llegada }) => ({
+      tipo: "llegada" as const,
+      referenciaId,
+      perroId,
+      fecha,
+      monto,
+      llegada,
     })),
     ...saldos.map(({ reserva, saldo }) => ({
       tipo: "saldo_hotel" as const,
@@ -577,6 +734,7 @@ export async function cobrosPendientesPorCliente(
 /** En palabras del dueño, para el mensaje que le llega. */
 const POR_QUE: Record<TipoPendiente, string> = {
   recargo: "el retiro fuera de horario",
+  llegada: "la llegada fuera de horario",
   saldo_hotel: "el saldo de la estadía en el hotel",
   dia: "el día de jardín",
 };
@@ -605,12 +763,39 @@ export async function cobrarPendiente(
   const pago =
     tipo === "recargo"
       ? await cobrarRecargo(repo, referenciaId, ahora)
-      : tipo === "saldo_hotel"
+      : tipo === "llegada"
+        ? await cobrarLlegada(repo, referenciaId, ahora)
+        : tipo === "saldo_hotel"
         ? await emitirSaldoHotel(repo, referenciaId, ahora)
         : await emitirDiaDeJardin(repo, referenciaId, ahora);
 
   if (canal) await avisarDelCobro(repo, canal, pago, POR_QUE[tipo], ahora);
   return pago;
+}
+
+/** Los pendientes que son una decisión: se pueden cobrar o perdonar. */
+export function sePuedePerdonar(pendiente: Pendiente): boolean {
+  return pendiente.tipo === "recargo" || pendiente.tipo === "llegada";
+}
+
+/**
+ * Perdona un recargo, sea por retiro tarde o por llegada. No avisa: no hay
+ * cobro que contarle al dueño.
+ */
+export async function perdonarPendiente(
+  repo: RepositorioPatoteca,
+  pendiente: Pendiente,
+  ahora: InstanteISO = new Date().toISOString(),
+): Promise<Pago> {
+  if (pendiente.tipo === "recargo") {
+    return perdonarRecargo(repo, pendiente.referenciaId, ahora);
+  }
+  if (pendiente.tipo === "llegada") {
+    return perdonarLlegada(repo, pendiente.referenciaId, ahora);
+  }
+  throw new DecisionImposible(
+    "Eso no se perdona: un saldo o un día ya usado son una deuda, no una decisión.",
+  );
 }
 
 /**
