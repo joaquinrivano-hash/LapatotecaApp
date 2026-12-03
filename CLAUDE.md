@@ -464,6 +464,50 @@ registrarlo no lleva recargo (`retiroEstimado`): el retiro es una hora
 elegida de una lista, y uno que no ha ocurrido no llega tarde. Si nadie
 cierra la jornada, al día siguiente aparece igual: esa es la red.
 
+**El saldo de hotel se calcula contra el abono que se cobró, no contra el
+de la cotización** (3-12-2026). Marcar la salida vuelve a cotizar y
+reescribe `reserva.cotizacion`, y durante un tiempo eso incluyó su `abono`:
+quedaba en el 50% del total REAL, y la cola restaba ese número. Reservó una
+noche ($24.000, abonó $12.000), se quedó dos ($48.000), y Pagos ofrecía
+emitir $24.000 cuando el saldo es $36.000; al revés, al que se iba antes le
+cobraba de más. Corregir la hora lo empeoraba, porque la segunda vez la
+cotización "original" ya era la pisada.
+
+- **La fuente es el cobro** (`abonoCobrado`, en `lib/rules/precio-hotel.ts`):
+  el `abono_hotel` de esa reserva en `pagos`, que nace con ella y que nada
+  de lo que pase después con la estadía mueve. Por eso sirve también para
+  las estadías que **ya estaban cerradas** con el abono pisado: no hubo que
+  migrar nada.
+- **Cuenta el abono pagado y el que sigue pendiente.** Ese cobro se debe
+  por su cuenta, así que restarlo es lo que evita cobrarlo dos veces —una
+  como abono y otra adentro del saldo—. El reembolsado no cuenta.
+- **Sin ningún cobro a la vista se toma el de la cotización**, que ya no se
+  pisa. No es un caso raro: el cuidador no ve los abonos —la base le
+  muestra solo los cobros de su turno—, y el aviso "Queda por cobrar" que
+  recibe al marcar la salida sale de lo que tiene a la vista. Para una
+  estadía cerrada antes del arreglo, ese aviso puede seguir saliendo mal si
+  el cuidador le corrige la hora; lo que emite Pagos, no.
+- **El retiro re-cotiza, no cotiza de cero** (`recotizarHotel`, la gemela
+  de `recotizarJardin`). De las horas sale lo que se recalcula: noches,
+  horas adicionales y el descuento por duración —quien reservó seis noches
+  y se quedó siete se lo gana, y al revés lo pierde—. Se conserva lo que se
+  acordó al reservar: el descuento de segundo perro, que al retiro ya no
+  hay cómo volver a decidir, y el abono. Y entran los paseos de 15 minutos,
+  que el retiro se saltaba: `cotizarSalidaHotel` recibe la reserva entera
+  justamente para que el retiro y la cola no armen cada uno su entrada.
+- **Corregir la llegada de una estadía cerrada también vuelve a cotizar**,
+  igual que en el jardín: el desglose guardado tiene que decir lo mismo que
+  se va a cobrar.
+- **El saldo nunca es negativo.** Si el perro se va antes y el abono cubre
+  más que la estadía, la cola no ofrece nada y **no nace una devolución**:
+  el folleto solo habla de cancelar con 48 horas, no de irse antes. Falta
+  que la dueña diga si esa diferencia se devuelve.
+
+El retiro no pasa por SQL —`reservar_hotel` es la gemela del precio **al
+reservar**—, así que esto no tocó la base. Lo que no se recupera: una
+estadía de segundo perro cerrada antes del arreglo perdió su descuento en
+la cotización guardada, y de ahí no se puede reconstruir.
+
 **Perdonar deja rastro.** Un recargo perdonado nace como cobro en cero y
 marcado reembolsado, igual que la anulación del día de prueba. Borrarlo sería
 más limpio de mirar y dejaría la cobranza del mes sin poder explicarse: un
@@ -2581,14 +2625,26 @@ cotizar, corregirla después del retiro reabría la jornada, y el retiro
 perdía el descuento de segundo perro. Ver "La hora que pasó y la hora en
 que se marcó" y "Quién cobra, y cuándo". No tocó la base.
 
-Y uno que **sigue abierto**, del hotel: al marcar la salida, la cotización
-se pisa con una nueva cuyo `abono` es el 50% del total REAL, y el saldo se
-calcula contra ese número y no contra lo que el dueño pagó. Si el perro se
-queda más de lo reservado, se cobra de menos: reservó una noche ($24.000,
-abonó $12.000), se quedó dos ($48.000), y Pagos ofrece emitir $24.000
-cuando el saldo es $36.000. El cuidador ve el número bueno en el aviso; la
-cola, no. Medido con datos el 2-12. Además el retiro del hotel cotiza de
-cero, sin el descuento de segundo perro ni los paseos de 15 minutos.
+Y uno del hotel, **arreglado el 3-12 en `pruebas`** (`ae60eee`) y **sin
+publicar** —falta el permiso para subir a `main`—: al marcar la salida, la
+cotización se pisaba con una nueva cuyo `abono` era el 50% del total REAL, y el saldo se
+calculaba contra ese número y no contra lo que el dueño pagó. Reservó una
+noche ($24.000, abonó $12.000), se quedó dos ($48.000), y Pagos ofrecía
+emitir $24.000 cuando el saldo es $36.000. Además el retiro cotizaba de
+cero, sin el descuento de segundo perro ni los paseos de 15 minutos. Ahora
+el abono se lee del cobro, el retiro re-cotiza conservando lo acordado, y
+los tests pasan por el flujo real. Ver "Quién cobra, y cuándo". No tocó la
+base. **Mientras no se publique, en producción el saldo de hotel sigue
+saliendo mal**: conviene no emitir saldos de estadías que cambiaron de
+largo sin revisar el número a mano.
+
+Dos cosas que salieron mirando esto y quedan para la dueña: si el perro se
+va antes y el abono cubre más que la estadía, hoy no se devuelve nada ni
+aparece en ninguna pantalla; y el descuento de segundo perro del hotel solo
+se da cuando el hermano tiene un día de **jardín** ese día
+(`indiceDeSegundoPerro` mira las estadías del jardín, en la app y en
+`hay_otro_perro_del_dueno`): dos hermanos que se quedan los dos en el hotel
+no lo reciben.
 
 #### Dónde quedamos (11-11-2026)
 
