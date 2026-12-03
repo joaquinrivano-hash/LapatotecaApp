@@ -78,12 +78,15 @@ export function indiceDeSegundoPerro(
   ).length;
 }
 
+/** El nombre del descuento: por él se lo reconoce en un desglose guardado. */
+export const CONCEPTO_SEGUNDO_PERRO = "Segundo perro del mismo dueño";
+
 export function descuentoSegundoPerro(
   indicePerro = 0,
 ): DescuentoSolicitado | null {
   if (indicePerro < 1) return null;
   return {
-    concepto: "Segundo perro del mismo dueño",
+    concepto: CONCEPTO_SEGUNDO_PERRO,
     porcentaje: DESCUENTOS.segundoPerro,
   };
 }

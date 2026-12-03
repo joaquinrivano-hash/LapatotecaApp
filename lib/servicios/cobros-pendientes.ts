@@ -22,9 +22,16 @@
 import { armarMensajeDeCobro } from "@/lib/integraciones/mensajeria/armado";
 import { despacharArmado } from "@/lib/integraciones/mensajeria/servicio";
 import type { CanalMensajeria } from "@/lib/integraciones/tipos";
-import { calcularPrecioHotel } from "@/lib/rules/precio-hotel";
+import {
+  abonoCobrado,
+  cotizarSalidaHotel,
+  saldoHotel,
+} from "@/lib/rules/precio-hotel";
 import { fechaISO } from "@/lib/utils/fecha";
-import { calcularRecargoFueraDeHorario } from "@/lib/rules/precio-jardin";
+import {
+  calcularRecargoFueraDeHorario,
+  totalDelDiaSinRecargo,
+} from "@/lib/rules/precio-jardin";
 import type { RepositorioPatoteca } from "@/lib/repo/tipos";
 import type {
   Cliente,
@@ -258,24 +265,52 @@ export interface DiaPorCobrar {
  */
 export async function diasPorCobrar(
   repo: RepositorioPatoteca,
+  ahora: InstanteISO = new Date().toISOString(),
 ): Promise<DiaPorCobrar[]> {
   const [estadias, pagos] = await Promise.all([
     repo.estadiasJardin.listar(),
     repo.pagos.listar(),
   ]);
+  const hoy = fechaISO(ahora);
 
   return estadias
     .filter(
       (e) =>
         e.origen === "dia_suelto" &&
         e.estado !== "cancelada" &&
+        !enCursoHoy(e, hoy) &&
         !pagos.some(
           (p) => p.referenciaId === e.id && p.concepto === "dia_suelto",
         ),
     )
-    .map((estadia) => ({ estadia, monto: estadia.cotizacion?.total ?? 0 }))
+    .map((estadia) => ({ estadia, monto: montoDelDia(estadia) }))
     .filter((d) => d.monto > 0)
     .sort((a, b) => a.estadia.fecha.localeCompare(b.estadia.fecha));
+}
+
+/**
+ * El perro sigue en la casa: su día todavía no tiene precio.
+ *
+ * El tramo sale de las horas que estuvo, y eso se sabe al retiro. Ofrecer
+ * cobrarlo antes era emitir la estimación —"menos de 4 h"— de una jornada
+ * que podía terminar siendo de nueve, y un cobro emitido ya no se corrige
+ * solo. Uno de un día anterior que nadie cerró sí aparece: esa es la red de
+ * seguridad, y esconderlo sería perderlo.
+ */
+function enCursoHoy(estadia: EstadiaJardin, hoy: string): boolean {
+  return estadia.estado === "presente" && estadia.fecha === hoy;
+}
+
+/**
+ * Lo que se emite por el día: el día, **sin el retiro tarde**.
+ *
+ * El recargo tiene su propia cola y su propia decisión. Con el total entero
+ * acá, el perro sin reserva que se iba tarde pagaba el recargo adentro del
+ * día —sin que nadie lo decidiera— y otra vez si alguien tocaba "cobrar" en
+ * la cola del recargo.
+ */
+function montoDelDia(estadia: EstadiaJardin): number {
+  return estadia.cotizacion ? totalDelDiaSinRecargo(estadia.cotizacion) : 0;
 }
 
 export async function emitirDiaDeJardin(
@@ -295,7 +330,13 @@ export async function emitirDiaDeJardin(
     throw new DecisionImposible("Ese día ya está cobrado.");
   }
 
-  const monto = estadia.cotizacion?.total ?? 0;
+  if (enCursoHoy(estadia, fechaISO(ahora))) {
+    throw new DecisionImposible(
+      "Todavía está en la casa: el día se cobra cuando se marque su salida, con las horas de verdad.",
+    );
+  }
+
+  const monto = montoDelDia(estadia);
   if (monto <= 0) {
     throw new DecisionImposible("Ese día no tiene nada que cobrar.");
   }
@@ -317,16 +358,19 @@ export interface SaldoPorEmitir {
   saldo: number;
 }
 
-/** Lo que falta por cobrar de una estadía de hotel ya cerrada. */
-function saldoDe(reserva: ReservaHotel): number {
+/**
+ * Lo que falta por cobrar de una estadía de hotel ya cerrada.
+ *
+ * El total se vuelve a cotizar con las horas reales —así una hora corregida
+ * entra sola— conservando lo acordado al reservar. Y el abono es **el que se
+ * cobró**, leído de `pagos`: la cotización guardada no sirve de fuente,
+ * porque el retiro la reescribe y durante un tiempo le pisó el abono con la
+ * mitad del total real. Ver `abonoCobrado`.
+ */
+function saldoDe(reserva: ReservaHotel, pagos: readonly Pago[]): number {
   if (!reserva.finReal) return 0;
-  const inicio = reserva.inicioReal ?? reserva.inicioProgramado;
-  const total = calcularPrecioHotel({
-    inicio,
-    fin: reserva.finReal,
-    paseosContratados: reserva.paseosContratados,
-  }).total;
-  return Math.max(0, total - (reserva.cotizacion.abono ?? 0));
+  const total = cotizarSalidaHotel(reserva, reserva.finReal).total;
+  return saldoHotel(total, abonoCobrado(reserva, pagos));
 }
 
 export async function saldosPorEmitir(
@@ -345,7 +389,7 @@ export async function saldosPorEmitir(
           (p) => p.referenciaId === r.id && p.concepto === "saldo_hotel",
         ),
     )
-    .map((reserva) => ({ reserva, saldo: saldoDe(reserva) }))
+    .map((reserva) => ({ reserva, saldo: saldoDe(reserva, pagos) }))
     .filter((s) => s.saldo > 0)
     .sort((a, b) =>
       (a.reserva.finReal ?? "").localeCompare(b.reserva.finReal ?? ""),
@@ -369,7 +413,7 @@ export async function emitirSaldoHotel(
     throw new DecisionImposible("El saldo de esa estadía ya se emitió.");
   }
 
-  const saldo = saldoDe(reserva);
+  const saldo = saldoDe(reserva, pagos);
   if (saldo <= 0) {
     throw new DecisionImposible("Esa estadía no dejó saldo por cobrar.");
   }

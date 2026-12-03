@@ -5,6 +5,8 @@ import {
   calcularPrecioJardin,
   calcularRecargoFueraDeHorario,
   clasificarJornada,
+  recotizarJardin,
+  totalDelDiaSinRecargo,
 } from "./precio-jardin";
 
 const DIA = "2026-06-15";
@@ -182,5 +184,115 @@ describe("cancelar un día de jardín", () => {
       instanteEnHora("2026-06-14", "12:00"),
     );
     expect(r.motivo).toContain("20 h de aviso");
+  });
+});
+
+describe("el retiro todavía no ocurre", () => {
+  it("una hora de retiro estimada no tiene recargo", () => {
+    // El perro que entra sin reserva a las 20:48, con retiro estimado a las
+    // 22:00: nadie se lo llevó tarde todavía.
+    const estimada = calcularPrecioJardin({
+      inicio: en("20:48"),
+      fin: en("22:00"),
+      origen: "dia_suelto",
+      retiroEstimado: true,
+    });
+    expect(estimada.lineas).toHaveLength(1);
+    expect(estimada.total).toBe(10_000);
+  });
+
+  it("con el retiro real, el recargo vuelve al desglose", () => {
+    const real = calcularPrecioJardin({
+      inicio: en("20:48"),
+      fin: en("22:00"),
+      origen: "dia_suelto",
+    });
+    expect(real.total).toBe(13_000);
+  });
+});
+
+describe("recotizarJardin", () => {
+  it("cambia el tramo con las horas nuevas", () => {
+    const estimada = calcularPrecioJardin({
+      inicio: en("20:48"),
+      fin: en("22:00"),
+      origen: "dia_suelto",
+      retiroEstimado: true,
+    });
+    const corregida = recotizarJardin(estimada, {
+      inicio: en("15:00"),
+      fin: en("20:55"),
+      origen: "dia_suelto",
+    });
+    // 5 h 55 min: tramo medio, y dos horas iniciadas después del cierre.
+    expect(corregida.lineas.map((l) => l.monto)).toEqual([16_000, 2_000]);
+  });
+
+  it("conserva el descuento de segundo perro", () => {
+    const segundo = calcularPrecioJardin({
+      inicio: en("09:00"),
+      fin: en("12:00"),
+      origen: "dia_suelto",
+      indicePerro: 1,
+    });
+    expect(segundo.total).toBe(8_000);
+
+    const alRetiro = recotizarJardin(segundo, {
+      inicio: en("09:00"),
+      fin: en("18:30"),
+      origen: "dia_suelto",
+    });
+    expect(alRetiro.descuentos).toHaveLength(1);
+    expect(alRetiro.total).toBe(14_400);
+  });
+
+  it("sin desglose anterior cotiza sin descuentos", () => {
+    const nueva = recotizarJardin(undefined, {
+      inicio: en("09:00"),
+      fin: en("12:00"),
+      origen: "dia_suelto",
+    });
+    expect(nueva.total).toBe(10_000);
+  });
+});
+
+describe("totalDelDiaSinRecargo", () => {
+  it("separa el día del retiro tarde", () => {
+    const cerrada = calcularPrecioJardin({
+      inicio: en("15:00"),
+      fin: en("20:55"),
+      origen: "dia_suelto",
+    });
+    expect(cerrada.total).toBe(18_000);
+    expect(totalDelDiaSinRecargo(cerrada)).toBe(16_000);
+  });
+
+  it("sin recargo es el total tal cual", () => {
+    const aLaHora = calcularPrecioJardin({
+      inicio: en("09:00"),
+      fin: en("18:00"),
+      origen: "dia_suelto",
+    });
+    expect(totalDelDiaSinRecargo(aLaHora)).toBe(aLaHora.total);
+  });
+
+  it("el descuento se aplica sobre el día, no sobre el recargo", () => {
+    const segundo = calcularPrecioJardin({
+      inicio: en("15:00"),
+      fin: en("20:55"),
+      origen: "dia_suelto",
+      indicePerro: 1,
+    });
+    expect(totalDelDiaSinRecargo(segundo)).toBe(12_800);
+  });
+
+  it("con plan el día vale cero aunque haya recargo", () => {
+    const conPlan = calcularPrecioJardin({
+      inicio: en("09:00"),
+      fin: en("20:55"),
+      origen: "plan",
+    });
+    expect(conPlan.total).toBe(2_000);
+    expect(totalDelDiaSinRecargo(conPlan)).toBe(0);
   });
 });

@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 import { NEGOCIO } from "@/lib/config/negocio";
 import { PRECIOS } from "@/lib/config/precios";
 import { instanteEnHora } from "@/lib/utils/fecha";
+import type { Pago } from "@/lib/types";
 import {
+  abonoCobrado,
   calcularAbono,
   calcularDevolucion,
   calcularPrecioHotel,
+  cotizarSalidaHotel,
   descuentoPorDuracion,
   desglosarEstadiaHotel,
+  recotizarHotel,
+  saldoHotel,
 } from "./precio-hotel";
 
 // Junio: fuera del horario de verano chileno, para que los tests no dependan
@@ -243,5 +248,203 @@ describe("calcularDevolucion", () => {
     const r = calcularDevolucion(en("20", "10:00"), en("21", "10:00"), 21_600);
     expect(r.devuelve).toBe(false);
     expect(r.motivo).toContain("ya había empezado");
+  });
+});
+
+describe("recotizarHotel: el retiro con las horas de verdad", () => {
+  it("el abono sigue siendo el que se acordó al reservar", () => {
+    // Reservó una noche (abono 12.000) y se quedó dos. La primera versión
+    // devolvía acá la mitad del total real, 24.000, y el saldo se calculaba
+    // contra un abono que nadie había pagado.
+    const reservada = calcularPrecioHotel({
+      inicio: en("15", "10:00"),
+      fin: en("16", "10:00"),
+    });
+    const real = recotizarHotel(reservada, {
+      inicio: en("15", "10:00"),
+      fin: en("17", "10:00"),
+    });
+
+    expect(real.total).toBe(48_000);
+    expect(real.abono).toBe(12_000);
+  });
+
+  it("conserva el descuento de segundo perro", () => {
+    const reservada = calcularPrecioHotel({
+      inicio: en("15", "10:00"),
+      fin: en("17", "10:00"),
+      indicePerro: 1,
+    });
+    expect(reservada.total).toBe(38_400);
+
+    // Se va 5 horas tarde: 3 horas adicionales, y el 20% sigue ahí.
+    const real = recotizarHotel(reservada, {
+      inicio: en("15", "10:00"),
+      fin: en("17", "15:00"),
+    });
+    expect(real.descuentos.map((d) => d.concepto)).toEqual([
+      "Segundo perro del mismo dueño",
+    ]);
+    expect(real.total).toBe(51_000 * 0.8);
+  });
+
+  it("el descuento por duración sale de las noches reales: se gana", () => {
+    // Reservó 6 noches, sin descuento, y se quedó 7.
+    const reservada = calcularPrecioHotel({
+      inicio: en("01", "10:00"),
+      fin: en("07", "10:00"),
+    });
+    expect(reservada.descuentos).toEqual([]);
+
+    const real = recotizarHotel(reservada, {
+      inicio: en("01", "10:00"),
+      fin: en("08", "10:00"),
+    });
+    expect(real.total).toBe(168_000 * 0.9);
+  });
+
+  it("y se pierde si se va antes, sin quedar repetido ni pegado", () => {
+    const reservada = calcularPrecioHotel({
+      inicio: en("01", "10:00"),
+      fin: en("08", "10:00"),
+      indicePerro: 1,
+    });
+    expect(reservada.descuentos).toHaveLength(2);
+
+    const real = recotizarHotel(reservada, {
+      inicio: en("01", "10:00"),
+      fin: en("07", "10:00"),
+    });
+    // Seis noches: ya no hay duración, y el segundo perro queda solo.
+    expect(real.descuentos.map((d) => d.porcentaje)).toEqual([0.2]);
+    expect(real.total).toBe(144_000 * 0.8);
+  });
+
+  it("la cascada mantiene su orden: duración y después el segundo perro", () => {
+    // El mismo ejemplo de las 15 noches, llegando por el retiro.
+    const reservada = calcularPrecioHotel({
+      inicio: en("01", "10:00"),
+      fin: en("03", "10:00"),
+      indicePerro: 1,
+    });
+    const real = recotizarHotel(reservada, {
+      inicio: en("01", "10:00"),
+      fin: en("16", "10:00"),
+    });
+    expect(real.descuentos.map((d) => d.monto)).toEqual([54_000, 61_200]);
+    expect(real.total).toBe(244_800);
+  });
+
+  it("cobra los paseos de 15 minutos, que el retiro se saltaba", () => {
+    const paseos = { paseosContratados: 1, paseosCortosContratados: 2 };
+    const reservada = calcularPrecioHotel({
+      inicio: en("15", "10:00"),
+      fin: en("16", "10:00"),
+      ...paseos,
+    });
+    const real = recotizarHotel(reservada, {
+      inicio: en("15", "10:00"),
+      fin: en("16", "10:00"),
+      ...paseos,
+    });
+    expect(real.total).toBe(24_000 + PRECIOS.paseo[30] + 2 * PRECIOS.paseo[15]);
+    expect(real).toEqual(reservada);
+  });
+
+  it("cotizar dos veces con las mismas horas da lo mismo", () => {
+    // Es lo que deja corregir una hora las veces que haga falta.
+    const reservada = calcularPrecioHotel({
+      inicio: en("01", "10:00"),
+      fin: en("08", "10:00"),
+      indicePerro: 1,
+    });
+    const horas = { inicio: en("01", "10:00"), fin: en("09", "16:00") };
+    const una = recotizarHotel(reservada, horas);
+    expect(recotizarHotel(una, horas)).toEqual(una);
+  });
+
+  it("cotizarSalidaHotel usa la llegada real y todos los paseos", () => {
+    const reservada = calcularPrecioHotel({
+      inicio: en("15", "10:00"),
+      fin: en("16", "10:00"),
+      paseosCortosContratados: 1,
+    });
+    const real = cotizarSalidaHotel(
+      {
+        cotizacion: reservada,
+        inicioProgramado: en("15", "10:00"),
+        // Llegó la noche anterior: son dos noches.
+        inicioReal: en("14", "10:00"),
+        paseosContratados: 0,
+        paseosCortosContratados: 1,
+      },
+      en("16", "10:00"),
+    );
+    expect(real.total).toBe(48_000 + PRECIOS.paseo[15]);
+  });
+});
+
+describe("abonoCobrado: lo que el dueño pagó, no lo que dice la cotización", () => {
+  const cobro = (sobrescribir: Partial<Pago> = {}): Pago => ({
+    id: "pago-001",
+    clienteId: "cli-001",
+    concepto: "abono_hotel",
+    referenciaId: "res-001",
+    monto: 12_000,
+    estado: "pagado",
+    emitidoEn: en("01", "10:00"),
+    ...sobrescribir,
+  });
+
+  /** Como quedaron las cerradas antes del arreglo: el abono pisado. */
+  const pisada = {
+    id: "res-001",
+    cotizacion: {
+      lineas: [],
+      subtotal: 48_000,
+      descuentos: [],
+      total: 48_000,
+      abono: 24_000,
+    },
+  };
+
+  it("manda el cobro, aunque la cotización diga otra cosa", () => {
+    expect(abonoCobrado(pisada, [cobro()])).toBe(12_000);
+  });
+
+  it("un abono todavía pendiente también cuenta: se debe por su cuenta", () => {
+    // Restarlo es lo que evita cobrarlo dos veces, una como abono y otra
+    // adentro del saldo.
+    expect(abonoCobrado(pisada, [cobro({ estado: "pendiente" })])).toBe(12_000);
+  });
+
+  it("uno reembolsado no cuenta: esa plata volvió", () => {
+    expect(abonoCobrado(pisada, [cobro({ estado: "reembolsado" })])).toBe(0);
+  });
+
+  it("no mira cobros de otra reserva ni de otro concepto", () => {
+    const ajenos = [
+      cobro({ id: "a", referenciaId: "res-002", monto: 99_000 }),
+      cobro({ id: "b", concepto: "saldo_hotel", monto: 99_000 }),
+    ];
+    expect(abonoCobrado(pisada, [...ajenos, cobro()])).toBe(12_000);
+  });
+
+  it("sin ningún cobro a la vista, toma el de la cotización", () => {
+    // Es el caso del cuidador, a quien la base no le muestra los abonos.
+    expect(abonoCobrado(pisada, [])).toBe(24_000);
+    expect(
+      abonoCobrado({ id: "res-001", cotizacion: { ...pisada.cotizacion, abono: undefined } }, []),
+    ).toBe(0);
+  });
+});
+
+describe("saldoHotel", () => {
+  it("es el total real menos el abono", () => {
+    expect(saldoHotel(48_000, 12_000)).toBe(36_000);
+  });
+
+  it("nunca es negativo", () => {
+    expect(saldoHotel(24_000, 36_000)).toBe(0);
   });
 });

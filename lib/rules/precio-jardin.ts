@@ -35,7 +35,19 @@ export interface EntradaPrecioJardin {
   origen: OrigenEstadia;
   /** Posición del perro en la reserva del dueño: 0 = primero, sin descuento. */
   indicePerro?: number;
+  /**
+   * La hora de retiro es una ESTIMACIÓN: el perro sigue en la casa.
+   *
+   * El recargo sale del retiro real, y uno que todavía no ocurre no tiene
+   * recargo. Sin esto, el perro que entra sin reserva a las 20:48 con retiro
+   * estimado a las 22:00 nacía con "3 h fuera de horario" por una hora que
+   * alguien eligió de una lista.
+   */
+  retiroEstimado?: boolean;
 }
+
+/** El nombre de la línea del recargo: por él se la reconoce en un desglose. */
+export const CONCEPTO_FUERA_DE_HORARIO = "Fuera de horario";
 
 export type TipoJornada = "corta" | "media" | "larga";
 
@@ -101,9 +113,8 @@ export function calcularRecargoFueraDeHorario(
   };
 }
 
-export function calcularPrecioJardin(
-  entrada: EntradaPrecioJardin,
-): Cotizacion {
+/** Las líneas de una jornada: el día y, si corresponde, el retiro tarde. */
+function lineasDeJardin(entrada: EntradaPrecioJardin): LineaCotizacion[] {
   const lineas: LineaCotizacion[] = [];
   const jornada = clasificarJornada(entrada.inicio, entrada.fin);
 
@@ -127,19 +138,69 @@ export function calcularPrecioJardin(
     });
   }
 
+  if (entrada.retiroEstimado) return lineas;
+
   const recargo = calcularRecargoFueraDeHorario(entrada.inicio, entrada.fin);
   if (recargo.monto > 0) {
     lineas.push({
-      concepto: "Fuera de horario",
+      concepto: CONCEPTO_FUERA_DE_HORARIO,
       detalle: `${recargo.horas} h después del cierre (retiro ${formatearHora(entrada.fin)})`,
       monto: recargo.monto,
     });
   }
 
+  return lineas;
+}
+
+export function calcularPrecioJardin(
+  entrada: EntradaPrecioJardin,
+): Cotizacion {
   return construirCotizacion(
-    lineas,
+    lineasDeJardin(entrada),
     soloAplicables([descuentoSegundoPerro(entrada.indicePerro)]),
   );
+}
+
+/** Los descuentos de un desglose, como se piden para volver a aplicarlos. */
+function descuentosDe(cotizacion: Cotizacion | undefined) {
+  return (cotizacion?.descuentos ?? []).map(({ concepto, porcentaje }) => ({
+    concepto,
+    porcentaje,
+  }));
+}
+
+/**
+ * Vuelve a cotizar una jornada con otras horas, **conservando los descuentos
+ * que ya tenía**.
+ *
+ * Es lo que hace el retiro, y también corregir una hora: cambian las horas,
+ * y con ellas el tramo y el recargo. Lo que no cambia es a quién se le
+ * prometió qué. Cotizar de cero acá perdía el descuento de segundo perro: se
+ * decide al agendar, mirando quién más viene ese día, y a la hora del retiro
+ * ya no hay cómo saber cuál de los dos era el segundo.
+ */
+export function recotizarJardin(
+  anterior: Cotizacion | undefined,
+  entrada: Omit<EntradaPrecioJardin, "indicePerro">,
+): Cotizacion {
+  return construirCotizacion(lineasDeJardin(entrada), descuentosDe(anterior));
+}
+
+/**
+ * Lo que vale el DÍA, sin el retiro tarde.
+ *
+ * El desglose de una jornada cerrada trae las dos cosas, pero se cobran por
+ * caminos distintos: el día se emite, y el recargo espera a que
+ * Administración decida si lo cobra o lo perdona. Emitir el total entero era
+ * cobrar el recargo sin que nadie lo decidiera — y, si después alguien lo
+ * decidía, cobrarlo dos veces.
+ */
+export function totalDelDiaSinRecargo(cotizacion: Cotizacion): number {
+  const delDia = cotizacion.lineas.filter(
+    (linea) => linea.concepto !== CONCEPTO_FUERA_DE_HORARIO,
+  );
+  if (delDia.length === cotizacion.lineas.length) return cotizacion.total;
+  return construirCotizacion(delDia, descuentosDe(cotizacion)).total;
 }
 
 /* ── Cancelar un día ───────────────────────────────────────────────── */

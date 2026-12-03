@@ -671,3 +671,131 @@ describe("quién marcó", () => {
     expect(e.inicioMarcadoPor).toBeUndefined();
   });
 });
+
+describe("el perro que llega sin reserva, marcado a destiempo", () => {
+  // Pasó en producción: se registró a las 20:48 a un perro que había
+  // llegado en la tarde, y después se corrigió la hora de llegada.
+  const VACUNADA: Perro = {
+    ...PELUSA,
+    vacunas: NEGOCIO.admision.vacunasObligatorias.map((tipo) => ({
+      tipo,
+      fechaAplicacion: "2026-01-01",
+      fechaVencimiento: "2027-01-01",
+    })),
+    desparasitadoHasta: "2027-01-01",
+    sociable: true,
+  };
+
+  beforeEach(() =>
+    montar({ estadiasJardin: [], reservasHotel: [], perros: [VACUNADA] }),
+  );
+
+  const ingresar = () =>
+    registrarIngreso(repo, {
+      perroId: PELUSA.id,
+      ahora: en("20:48"),
+      finEstimadoMinutos: 22 * 60,
+      marcadoPor: "staff-carla",
+    });
+
+  it("no nace con recargo: el retiro es una estimación", async () => {
+    const { estadia } = await ingresar();
+    expect(estadia.cotizacion?.lineas).toHaveLength(1);
+    expect(estadia.cotizacion?.total).toBe(10_000);
+  });
+
+  it("registrarlo deja su marca de llegada, con quién", async () => {
+    const { estadia } = await ingresar();
+    expect(estadia.inicioMarcadoEn).toBe(en("20:48"));
+    expect(estadia.inicioMarcadoPor).toBe("staff-carla");
+  });
+
+  it("corregir la llegada vuelve a cotizar el tramo", async () => {
+    const { estadia } = await ingresar();
+    const corregida = await registrarLlegadaJardin(
+      repo,
+      estadia.id,
+      en("20:50"),
+      en("15:00"),
+    );
+
+    expect(corregida.inicioReal).toBe(en("15:00"));
+    expect(corregida.estado).toBe("presente");
+    // De las 15:00 al retiro estimado son 7 horas: tramo medio.
+    expect(corregida.cotizacion?.total).toBe(16_000);
+    // Y la marca sigue diciendo cuándo se apretó el botón.
+    expect(corregida.inicioMarcadoEn).toBe(en("20:48"));
+    expect(corregida.inicioMarcadoPor).toBe("staff-carla");
+  });
+
+  it("el retiro cotiza con la llegada corregida", async () => {
+    const { estadia } = await ingresar();
+    await registrarLlegadaJardin(repo, estadia.id, en("20:50"), en("15:00"));
+    const salida = await registrarSalidaJardin(repo, estadia.id, en("20:55"));
+
+    expect(salida.estadia.cotizacion?.lineas.map((l) => l.monto)).toEqual([
+      16_000, 2_000,
+    ]);
+    expect(salida.horasFueraDeHorario).toBe(2);
+  });
+
+  it("corregir la llegada de un perro que ya se fue no lo trae de vuelta", async () => {
+    const { estadia } = await ingresar();
+    await registrarSalidaJardin(repo, estadia.id, en("20:55"));
+
+    const corregida = await registrarLlegadaJardin(
+      repo,
+      estadia.id,
+      en("21:00"),
+      en("15:00"),
+    );
+
+    expect(corregida.estado).toBe("finalizada");
+    expect(corregida.finReal).toBe(en("20:55"));
+    // Y el cobro no se queda con el número de antes.
+    expect(corregida.cotizacion?.lineas.map((l) => l.monto)).toEqual([
+      16_000, 2_000,
+    ]);
+  });
+
+  it("la primera marca de un día agendado no toca lo cotizado", async () => {
+    montar({ estadiasJardin: [estadia()] });
+    const antes = (await repo.estadiasJardin.obtener("est-001"))?.cotizacion;
+    const llegada = await registrarLlegadaJardin(repo, "est-001", en("08:20"));
+    expect(llegada.cotizacion).toEqual(antes);
+  });
+
+  it("el retiro conserva el descuento de segundo perro", async () => {
+    const HERMANO: Perro = { ...VACUNADA, id: "perro-002", nombre: "Moro" };
+    montar({
+      estadiasJardin: [],
+      reservasHotel: [],
+      perros: [VACUNADA, HERMANO],
+    });
+    await registrarIngreso(repo, { perroId: PELUSA.id, ahora: en("09:00") });
+    const { estadia: segundo } = await registrarIngreso(repo, {
+      perroId: HERMANO.id,
+      ahora: en("09:05"),
+    });
+    expect(segundo.cotizacion?.descuentos).toHaveLength(1);
+
+    const salida = await registrarSalidaJardin(repo, segundo.id, en("18:00"));
+    expect(salida.estadia.cotizacion?.descuentos).toHaveLength(1);
+    expect(salida.estadia.cotizacion?.total).toBe(14_400);
+  });
+
+  it("en el hotel, corregir la llegada tampoco reabre la estadía", async () => {
+    montar({ reservasHotel: [RESERVA], estadiasJardin: [] });
+    await registrarLlegadaHotel(repo, "res-001", en("10:00", "2026-06-14"));
+    await registrarSalidaHotel(repo, "res-001", en("10:00", "2026-06-16"));
+
+    const corregida = await registrarLlegadaHotel(
+      repo,
+      "res-001",
+      en("11:00", "2026-06-16"),
+      en("09:00", "2026-06-14"),
+    );
+    expect(corregida.estado).toBe("finalizada");
+    expect(corregida.inicioReal).toBe(en("09:00", "2026-06-14"));
+  });
+});
