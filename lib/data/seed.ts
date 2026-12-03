@@ -76,9 +76,26 @@ Cliente,
   Vacuna,
 } from "@/lib/types";
 
+/**
+ * De qué datos de ejemplo parte el prototipo.
+ *
+ * - `casos`: diez clientes armados a mano, uno por situación, para probar
+ *   (`seed-casos.ts`). Es con lo que arranca la demo.
+ * - `historia`: cuarenta clientes y sesenta días sorteados, para que el
+ *   tablero y el calendario se vean como los de un negocio de verdad.
+ */
+export type Escenario = "casos" | "historia";
+
 export interface DatosPatoteca {
   /** Día de referencia con el que se generó todo. */
   hoy: FechaISO;
+  /** De qué escenario salieron. Los respaldos viejos no lo traen. */
+  escenario?: Escenario;
+  /**
+   * Qué se prueba con cada cliente, por id: lo que el selector de ingreso
+   * escribe bajo su nombre. Solo lo trae el escenario de casos.
+   */
+  casos?: Record<string, string>;
   clientes: Cliente[];
   perros: Perro[];
   reservasHotel: ReservaHotel[];
@@ -970,6 +987,7 @@ export function generarSeed(
 
   return {
     hoy,
+    escenario: "historia",
     clientes,
     perros,
     // La planilla se arma a mano: inventar turnos de 60 días atrás sería

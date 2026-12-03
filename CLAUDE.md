@@ -2148,7 +2148,8 @@ datos son del usuario y **nunca se regeneran solos** — solo con
 `sistema.reiniciar()`, que es destructivo y va detrás de una confirmación.
 `sistema.exportar()` e `importar()` existen para no perder una demo, y
 `/admin/datos` es la pantalla que los expone: muestra el anclaje y el peso del
-set, descarga el respaldo, lo restaura y regenera el seed anclado a hoy.
+set, descarga el respaldo, lo restaura y regenera el seed anclado a hoy, con el
+escenario que se elija (ver sección 9).
 
 El seed se ancla al día de hoy, así que el dashboard siempre muestra "los
 últimos 60 días" sin envejecer. Es determinista: misma semilla y mismo
@@ -2264,7 +2265,7 @@ usando en su celular:
 | `prueba/<algo>` | Una funcionalidad en curso, sale de `pruebas` y vuelve ahí. | Vista previa por rama |
 | `claude/<nombre>` | Lo mismo que `prueba/<algo>`, pero creada por una sesión de Claude en la nube: cada sesión trae la suya asignada y no la elige. | Vista previa por rama |
 | `v0.01` | Foto congelada del prototipo terminado (las 5 etapas). No se le commitea. | Vista previa fija |
-| `prueba/demo` | **La app de `main` con datos de mentira**, para mirar y mostrar sin tocar producción. No se le commitea: se pone al día empujando `main` encima (`git push origin main:prueba/demo`). | Vista previa con `NEXT_PUBLIC_ORIGEN_DATOS=local` (ver abajo) |
+| `prueba/demo` | **La app de `main` con datos de mentira** —los 10 clientes de prueba de la sección 9—, para mirar y mostrar sin tocar producción. No se le commitea: se pone al día empujando `main` encima (`git push origin main:prueba/demo`). | Vista previa con `NEXT_PUBLIC_ORIGEN_DATOS=local` (ver abajo) |
 
 El flujo es `prueba/<algo>` → `pruebas` → `main`. Nada llega a `main` sin haber
 pasado por `pruebas` y sin `build`, `lint` y `test` verdes.
@@ -2301,7 +2302,7 @@ afuera, y se actualiza cuando cambia:
 |---|---|
 | Dominio `lapatoteca.cl` | Comprado en **NIC Chile**, delegado a `ns1/ns2.vercel-dns.com`. `lapatoteca.cl` redirige a `www`. |
 | Hosting | Proyecto de Vercel **`lapatoteca`**: tiene el dominio y publica `main` como Production. |
-| Proyecto viejo | **`lapatoteca-app`** en Vercel quedó sin el dominio y está por borrarse. Ahí vive `lapatoteca-apppruebas.vercel.app`, que apuntaba a `prueba/vista-dueno`. **No se cargan variables ahí.** |
+| Proyecto viejo | **`lapatoteca-app`** en Vercel quedó sin el dominio y está por borrarse. Ahí vive `lapatoteca-apppruebas.vercel.app`, que apuntaba a `prueba/vista-dueno`. **No se cargan variables ahí.** En una captura de la dueña del 02-12-2026 aparece renombrado **`lapatoteca2-deprecar`**, con sus publicaciones bloqueadas; **sin confirmar** que esté desconectado del repo (paso 10 de "Lo que falta hacer afuera"). |
 | Base y login | Supabase, proyecto `kcxzoesspkggpchvqlnw`, plan Pro (US$25 + IVA al mes, el servidor Micro lo cubre el crédito). |
 | Migraciones corridas | **Las 18**, al 11 de noviembre de 2026 — hasta `20261106120000_lo_que_el_dueno_no_se_salta`, que la dueña corrió el 11-11 en su versión corregida (la del hotel sin descuento por plan) y se verificó desde afuera: `agendar_dia_suelto`, `reservar_hotel` y `comprar_en_tienda` pasaron de `404` a `401`. `cambios_de_agenda` y `planes_y_dia_de_prueba` se verificaron desde afuera después de correrlas: sus seis funciones existen y dan `401` sin sesión. La 16ª la corrió la dueña y la confirmó con la consulta de `pg_proc` (dio `true`). `20261026120000_ubicacion_del_fichaje` y `20261130120000_plan_por_confirmar` **corrieron el 30-11-2026**, verificadas desde afuera por sus columnas: con esas son **las 20**. Se corren a mano en el editor SQL; no hay integración automática, así que esta línea se actualiza al correr una nueva. |
 | Confirmación de correo | **Encendida.** Quien se registra recibe un enlace y hasta que no lo abre no tiene sesión. Se apaga en Authentication → Sign In → Email si alguna vez estorba. |
@@ -2963,6 +2964,9 @@ tema tiene su explicación más arriba en este archivo.
   paseos con la promo de tres, la tabla del folleto antes de elegir fechas y
   un contador de paseos con menos y más a la vista. Las promociones de los
   precios de referencia van en ámbar.
+- **La demo con 10 clientes de prueba** (03-12): un caso distinto en cada
+  uno, con la línea de qué probar en el selector de ingreso, y `/admin/datos`
+  que deja elegir entre esos casos y los 60 días de historia (ver sección 9).
 
 ## 6. Comandos
 
@@ -3023,10 +3027,53 @@ Datos del folleto que sirven para la landing de la etapa 4:
 
 ## 9. Datos mock
 
-Seed **determinista** (misma salida en cada corrida): ~40 clientes, ~50 perros,
-60 días de historial. Los volúmenes deben respetar los patrones reales del
-negocio (ver sección 1) para que el dashboard muestre algo creíble: jardín
-fuerte entre semana y flojo el fin de semana, hotel al revés.
+Dos escenarios, los dos **deterministas** y anclados a hoy. Se elige cuál al
+reiniciar, en `/admin/datos`.
+
+**Los casos** (`lib/data/seed-casos.ts`, 03-12-2026) es con lo que parte el
+prototipo y la demo: 1 admin, los 4 cuidadores del selector y **10 clientes
+escritos a mano**, cada uno con una situación distinta. Lo pidió la dueña
+para probar la app de punta a punta sin buscar entre 40 clientes cuál tiene
+qué. Cada cliente trae una línea (`casos`, en el mismo set de datos) que el
+selector de ingreso muestra debajo de su nombre.
+
+| Cliente | Lo que prueba |
+|---|---|
+| Camila Rojas | Pase libre con suscripción, Rocco en la casa hoy marcado tarde, hotel mañana, traslado, vacuna por vencer, un retiro tarde ya perdonado, dos incidentes |
+| Matías Soto | Dos perros (el segundo con 20%), en el hotel ahora, un saldo de hotel por emitir, una estadía de ocho noches con paseos |
+| Valentina Muñoz | Hotel por confirmar (falta el abono), compra sin pagar, Kira de cumpleaños, Coco con antirrábica y antiparasitario vencidos |
+| Josefa Pérez | Días sueltos, un recargo por decidir, un día cancelado que hay que devolverle (con su cuenta), un baño por confirmar, un WhatsApp que falló |
+| Benjamín Díaz | Plan por confirmar, un ingreso sin reserva sin cobrar, paseos por cobrar, Tobi sin registro de desparasitación, Ramón macho sin castrar |
+| Vicente Contreras | Dos días de prueba que ya pasaron: uno por aprobar y uno al que nadie marcó la llegada ("No llegó") |
+| Antonia Silva | Dos días de prueba que vienen, uno pagado y otro pendiente |
+| Martín Fuentes | Un día de prueba hoy, con el perro en la casa, y un perro recién aprobado sin reservas |
+| Florencia Araya | Un día de prueba rechazado y un perro con sobrepeso esperando la habilitación |
+| Isidora Tapia | La que ya era clienta: aprobada sin día de prueba |
+
+Hay planilla de turnos de tres días atrás a tres adelante, con un atraso, un
+fichaje sin ubicación, otro lejos de la casa y una tarde sin nadie.
+
+`seed-casos.test.ts` verifica que **cada caso aparezca en la cola o la
+pantalla que lo atiende**, y lo regenera para cada día de un mes entero y para
+las fechas que rompieron una versión anterior. Si una regla cambia y un caso
+deja de mostrarse, ese test se pone rojo: el caso hay que moverlo, no borrar
+la verificación. Tres trampas que aparecieron así:
+
+- **Febrero.** "Un mes" de antiparasitario desde febrero son 28 días: un
+  perro que venía con todo al día quedaba viniendo con él vencido.
+- **El último día hábil.** El pase libre de Rocco se gasta entero; eso es la
+  regla, no un error del seed.
+- **Años justos.** Un perro nacido hace exactamente 36 meses cumple hoy, y
+  salía de cumpleaños junto a Kira.
+
+**La historia** (`lib/data/seed.ts`): ~40 clientes, ~50 perros, 60 días.
+Es para mirar el tablero, el calendario y los gráficos con volumen, y es la
+que usan los tests del resto de la app. Los volúmenes respetan los patrones
+reales del negocio (ver sección 1): jardín fuerte entre semana y flojo el fin
+de semana, hotel al revés.
+
+Un navegador que ya tenía datos se queda con los suyos hasta que se reinicie:
+los datos nunca se regeneran solos.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

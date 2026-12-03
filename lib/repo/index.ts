@@ -11,6 +11,7 @@
  * los datos a una demo sin avisar.
  */
 
+import { ESCENARIO_DE_LA_DEMO } from "@/lib/data/escenarios";
 import { crearRepositorioLocal } from "@/lib/repo/local";
 import { clienteSupabase } from "@/lib/repo/supabase/cliente";
 import { crearRepositorioSupabase } from "@/lib/repo/supabase/repositorio";
@@ -46,7 +47,10 @@ export function repositorio(): RepositorioPatoteca {
     instancia =
       origenDatos() === "supabase"
         ? crearRepositorioSupabase(clienteSupabase())
-        : crearRepositorioLocal();
+        : // La demo arranca con los casos de prueba: diez clientes armados
+          // a mano, uno por situación. La historia de 60 días se elige desde
+          // /admin/datos.
+          crearRepositorioLocal({ escenario: ESCENARIO_DE_LA_DEMO });
   }
   return instancia;
 }

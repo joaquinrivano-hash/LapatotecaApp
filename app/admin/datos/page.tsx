@@ -15,7 +15,26 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tile } from "@/components/shared/tile";
 import { useAccion, useConsulta } from "@/lib/hooks/use-consulta";
+import type { Escenario } from "@/lib/data/escenarios";
 import { formatearFecha, hoyISO } from "@/lib/utils/fecha";
+
+/**
+ * Los dos juegos de datos. Los casos son para probar la app de punta a punta:
+ * cada cliente trae una situación distinta. La historia es para mirar el
+ * tablero con dos meses de movimiento, que diez clientes no alcanzan a llenar.
+ */
+const ESCENARIOS: Record<Escenario, { titulo: string; detalle: string }> = {
+  casos: {
+    titulo: "10 clientes de prueba",
+    detalle:
+      "Un caso distinto en cada uno: plan por pagar, hotel por confirmar, día de prueba por evaluar, recargo por decidir, devolución pendiente…",
+  },
+  historia: {
+    titulo: "60 días de historia",
+    detalle:
+      "Unos 40 clientes con dos meses de movimiento, para ver el tablero, el calendario y los gráficos con volumen.",
+  },
+};
 
 function formatearPeso(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -29,9 +48,10 @@ export default function Datos() {
   const { ocupado, ejecutar } = useAccion();
 
   const resumen = useConsulta(async (repo) => {
-    const [anclaje, clientes, perros, reservas, estadias, pagos, respaldo] =
+    const [anclaje, escenario, clientes, perros, reservas, estadias, pagos, respaldo] =
       await Promise.all([
         repo.sistema.anclaje(),
+        repo.sistema.escenario(),
         repo.clientes.listar(),
         repo.perros.listar(),
         repo.reservasHotel.listar(),
@@ -42,6 +62,7 @@ export default function Datos() {
 
     return {
       anclaje,
+      escenario,
       clientes: clientes.length,
       perros: perros.length,
       movimientos: reservas.length + estadias.length,
@@ -82,12 +103,15 @@ export default function Datos() {
     }
   };
 
-  const reiniciar = async () => {
+  const reiniciar = async (escenario: Escenario) => {
     setConfirmando(false);
-    // Se vuelve a anclar a hoy: así la demo muestra de nuevo "los últimos 60
-    // días" sin importar cuánto tiempo pasó desde la última vez.
-    await ejecutar((repo) => repo.sistema.reiniciar(hoyISO()));
-    toast.success("Datos de demo regenerados");
+    // Se vuelve a anclar a hoy: así los casos vuelven a pasar "ayer" y
+    // "mañana", y la historia muestra de nuevo los últimos 60 días, sin
+    // importar cuánto tiempo pasó desde la última vez.
+    await ejecutar((repo) => repo.sistema.reiniciar(hoyISO(), escenario));
+    toast.success("Datos de demo regenerados", {
+      description: ESCENARIOS[escenario].titulo,
+    });
   };
 
   return (
@@ -109,7 +133,11 @@ export default function Datos() {
                 {formatearFecha(resumen.datos.anclaje)}
               </span>
             }
-            detalle="El día que los datos llaman hoy"
+            detalle={
+              resumen.datos.escenario
+                ? `${ESCENARIOS[resumen.datos.escenario].titulo}, con este día como hoy`
+                : "El día que los datos llaman hoy"
+            }
             icono={CalendarClock}
             className="col-span-2 lg:col-span-1"
           />
@@ -193,15 +221,34 @@ export default function Datos() {
           </div>
 
           {confirmando ? (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="destructive"
-                onClick={reiniciar}
-                disabled={ocupado}
-              >
-                <RotateCcw />
-                Sí, borrar y regenerar
-              </Button>
+            <div className="space-y-3">
+              <p className="text-sm font-medium">¿Con qué datos partimos?</p>
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                {(Object.keys(ESCENARIOS) as Escenario[]).map((escenario) => (
+                  <div
+                    key={escenario}
+                    className="flex flex-col gap-3 rounded-2xl border p-4"
+                  >
+                    <div className="flex-1">
+                      <p className="font-semibold">
+                        {ESCENARIOS[escenario].titulo}
+                      </p>
+                      <p className="text-muted-foreground text-sm">
+                        {ESCENARIOS[escenario].detalle}
+                      </p>
+                    </div>
+                    <Button
+                      variant="destructive"
+                      onClick={() => reiniciar(escenario)}
+                      disabled={ocupado}
+                      className="self-start"
+                    >
+                      <RotateCcw />
+                      Borrar y cargar estos
+                    </Button>
+                  </div>
+                ))}
+              </div>
               <Button
                 variant="ghost"
                 onClick={() => setConfirmando(false)}

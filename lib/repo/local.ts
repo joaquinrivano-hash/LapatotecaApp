@@ -14,7 +14,8 @@ import {
   STAFF,
   idDeStaff,
 } from "@/lib/data/catalogos";
-import { generarSeed, type DatosPatoteca } from "@/lib/data/seed";
+import { generarDatos, type Escenario } from "@/lib/data/escenarios";
+import type { DatosPatoteca } from "@/lib/data/seed";
 import { crearAgendaLocal } from "@/lib/repo/agenda-local";
 import { crearAlmacenLocal, type Almacen } from "@/lib/repo/almacen";
 import { ErrorRepositorio } from "@/lib/repo/error";
@@ -569,6 +570,12 @@ export interface OpcionesRepositorioLocal {
   /** Día de referencia del seed. Por defecto, hoy. */
   hoy?: FechaISO;
   semilla?: number;
+  /**
+   * Con qué datos arranca la primera vez. Por omisión la historia de 60
+   * días, que es sobre la que están escritos los tests; la app pide los
+   * casos de prueba (`lib/repo/index.ts`).
+   */
+  escenario?: Escenario;
 }
 
 export function crearRepositorioLocal(
@@ -592,7 +599,11 @@ export function crearRepositorioLocal(
 
     // Primera visita: se genera el seed y se guarda. A partir de ahí los
     // datos son del usuario, y solo se pierden si pide reiniciar.
-    datos = generarSeed(opciones.hoy ?? hoyISO(), opciones.semilla);
+    datos = generarDatos(
+      opciones.escenario ?? "historia",
+      opciones.hoy ?? hoyISO(),
+      opciones.semilla,
+    );
     almacen.escribir(CLAVE_ALMACEN, datos);
     return datos;
   };
@@ -606,9 +617,21 @@ export function crearRepositorioLocal(
     async anclaje() {
       return cargar().hoy;
     },
-    async reiniciar(hoy?: FechaISO) {
-      datos = generarSeed(hoy ?? opciones.hoy ?? hoyISO(), opciones.semilla);
+    async reiniciar(hoy?: FechaISO, escenario?: Escenario) {
+      // Sin escenario se repite el que había: "volver a empezar" no debería
+      // cambiar de un set de datos a otro sin que nadie lo pida.
+      datos = generarDatos(
+        escenario ?? cargar().escenario ?? opciones.escenario ?? "historia",
+        hoy ?? opciones.hoy ?? hoyISO(),
+        opciones.semilla,
+      );
       almacen.escribir(CLAVE_ALMACEN, datos);
+    },
+    async escenario() {
+      return cargar().escenario ?? null;
+    },
+    async casosDePrueba() {
+      return { ...(cargar().casos ?? {}) };
     },
     async exportar() {
       return JSON.stringify(cargar(), null, 2);
