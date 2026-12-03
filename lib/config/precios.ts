@@ -44,6 +44,22 @@ export const PRECIOS = {
    */
   cancelacionTardiaDiaDePrueba: 5_000,
 
+  /**
+   * Recargo por LLEGAR fuera del horario de atención, según la hora REAL de
+   * llegada (lo definió la dueña el 2-12-2026). Vale para cualquier perro,
+   * con reserva o sin ella, de jardín o de hotel.
+   *
+   * Cada tramo va desde su hora hasta la del siguiente; el último, hasta la
+   * medianoche. Entre el cierre del jardín (19:00) y las 21:00 no hay
+   * recargo, y de medianoche a la apertura no hay tarifa definida: ahí la
+   * app no cobra nada sola.
+   */
+  llegadaFueraDeHorario: [
+    { desdeHora: 21, monto: 5_000 },
+    { desdeHora: 22, monto: 8_000 },
+    { desdeHora: 23, monto: 12_000 },
+  ],
+
   jardin: {
     /**
      * Tarifas por tiempo. Los tramos se definen en `negocio.ts` y estos son

@@ -202,12 +202,45 @@ describe("el retiro todavía no ocurre", () => {
   });
 
   it("con el retiro real, el recargo vuelve al desglose", () => {
+    const estimada = calcularPrecioJardin({
+      inicio: en("15:00"),
+      fin: en("20:55"),
+      origen: "dia_suelto",
+      retiroEstimado: true,
+    });
+    expect(estimada.total).toBe(16_000);
+
     const real = calcularPrecioJardin({
+      inicio: en("15:00"),
+      fin: en("20:55"),
+      origen: "dia_suelto",
+    });
+    expect(real.total).toBe(18_000);
+  });
+});
+
+describe("el que llegó con el jardín cerrado no tiene retiro tarde", () => {
+  it("paga las horas que estuvo, sin recargo por hora", () => {
+    // Llegó a las 20:48 y se fue a las 22:00: es un día corto y nada más.
+    // El retiro tarde es del que vino en horario y se quedó.
+    const visita = calcularPrecioJardin({
       inicio: en("20:48"),
       fin: en("22:00"),
       origen: "dia_suelto",
     });
-    expect(real.total).toBe(13_000);
+    expect(visita.lineas).toHaveLength(1);
+    expect(visita.total).toBe(10_000);
+    expect(calcularRecargoFueraDeHorario(en("20:48"), en("22:00")).monto).toBe(0);
+  });
+
+  it("llegar justo al cierre ya es llegar con el jardín cerrado", () => {
+    expect(calcularRecargoFueraDeHorario(en("19:00"), en("21:30")).monto).toBe(0);
+  });
+
+  it("un minuto antes del cierre todavía vino en horario", () => {
+    expect(calcularRecargoFueraDeHorario(en("18:59"), en("21:30")).monto).toBe(
+      3_000,
+    );
   });
 });
 

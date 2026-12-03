@@ -24,6 +24,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { PerroAvatar } from "@/components/shared/perro-avatar";
 import { motivoParaNoRecibirlo } from "@/lib/rules/admision";
+import { calcularRecargoPorLlegada } from "@/lib/rules/recargo-llegada";
 import { PrecioCLP } from "@/components/shared/precio";
 import { useAccion, useConsulta } from "@/lib/hooks/use-consulta";
 import {
@@ -248,7 +249,7 @@ function Revision({
 
   async function registrar() {
     const forzar = !(revision.datos?.sinReparos ?? false);
-    await ejecutar((repo) =>
+    const { estadia } = await ejecutar((repo) =>
       registrarIngreso(repo, {
         perroId: perro.id,
         finEstimadoMinutos: retiro,
@@ -257,10 +258,19 @@ function Revision({
         marcadoPor: yo,
       }),
     );
+    // Fuera del horario de atención se avisa, sin el monto: el recargo por
+    // llegada lo decide Administración, no quien abre la puerta.
+    const fueraDeHorario =
+      estadia.inicioReal !== undefined &&
+      calcularRecargoPorLlegada(estadia.inicioReal) !== null;
+    const notas = [
+      forzar ? "Registrado con reparos: quedó anotado en el día." : null,
+      fueraDeHorario
+        ? "Llegó fuera de horario: queda anotado para Administración."
+        : null,
+    ].filter(Boolean);
     toast.success(`${perro.nombre} quedó adentro`, {
-      description: forzar
-        ? "Registrado con reparos: quedó anotado en el día."
-        : undefined,
+      description: notas.length > 0 ? notas.join(" ") : undefined,
     });
     onListo();
   }

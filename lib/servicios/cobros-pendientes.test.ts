@@ -19,8 +19,12 @@ import type {
   ServicioAgendado,
 } from "@/lib/types";
 import {
+  cobrarLlegada,
   cobrarPendiente,
   cobrarRecargo,
+  llegadasPorDecidir,
+  perdonarLlegada,
+  perdonarPendiente,
   confirmarServicio,
   serviciosPorConfirmar,
   cobrosPendientesPorCliente,
@@ -967,5 +971,133 @@ describe("el perro que sigue en la casa todavía no tiene precio", () => {
     const dias = await diasPorCobrar(repo, en("09:00", "2026-06-16"));
     expect(dias).toHaveLength(1);
     expect(dias[0].monto).toBe(10_000);
+  });
+});
+
+describe("la llegada fuera del horario de atención", () => {
+  // Sin reserva, llegó a las 21:30 y se fue a las 23:10.
+  const DE_NOCHE: EstadiaJardin = {
+    ...cerrada("23:10"),
+    inicioProgramado: en("21:30"),
+    finProgramado: en("23:00"),
+    inicioReal: en("21:30"),
+    cotizacion: calcularPrecioJardin({
+      inicio: en("21:30"),
+      fin: en("23:10"),
+      origen: "dia_suelto",
+    }),
+  };
+
+  // Con reserva de hotel a las 20:00, llegó de verdad a las 22:15.
+  const HOTEL_DE_NOCHE: ReservaHotel = {
+    ...reservaCerrada("10:00"),
+    inicioProgramado: en("20:00", "2026-06-14"),
+    inicioReal: en("22:15", "2026-06-14"),
+  };
+
+  beforeEach(() => montar({ estadiasJardin: [DE_NOCHE], reservasHotel: [] }));
+
+  it("queda esperando una decisión, con el monto de su tramo", async () => {
+    const [llegada] = await llegadasPorDecidir(repo);
+    expect(llegada).toMatchObject({
+      linea: "jardin",
+      referenciaId: "est-001",
+      monto: 5_000,
+      tramo: "21:00 a 22:00",
+    });
+  });
+
+  it("al dueño se le suma el día por horas y la llegada, sin retiro tarde", async () => {
+    const [dueno] = await cobrosPendientesPorCliente(repo);
+    const porTipo = Object.fromEntries(
+      dueno.pendientes.map((p) => [p.tipo, p.monto]),
+    );
+    // 1 h 40 min: día corto. Y nada por "retiro fuera de horario".
+    expect(porTipo).toEqual({ dia: 10_000, llegada: 5_000 });
+    expect(dueno.total).toBe(15_000);
+    expect(await recargosPorDecidir(repo)).toEqual([]);
+  });
+
+  it("cobrarla emite el cobro pendiente y la saca de la cola", async () => {
+    const pago = await cobrarLlegada(repo, "est-001", en("09:00", "2026-06-16"));
+    expect(pago).toMatchObject({
+      concepto: "recargo_llegada_jardin",
+      monto: 5_000,
+      estado: "pendiente",
+    });
+    expect(await llegadasPorDecidir(repo)).toEqual([]);
+  });
+
+  it("perdonarla deja rastro en cero", async () => {
+    const pago = await perdonarLlegada(repo, "est-001");
+    expect(pago).toMatchObject({ monto: 0, estado: "reembolsado" });
+    expect(await llegadasPorDecidir(repo)).toEqual([]);
+  });
+
+  it("no se decide dos veces", async () => {
+    await perdonarLlegada(repo, "est-001");
+    await expect(cobrarLlegada(repo, "est-001")).rejects.toThrow(
+      DecisionImposible,
+    );
+  });
+
+  it("entre las 19:00 y las 21:00 no hay nada que decidir", async () => {
+    montar({
+      estadiasJardin: [
+        { ...DE_NOCHE, inicioProgramado: en("20:48"), inicioReal: en("20:48") },
+      ],
+    });
+    expect(await llegadasPorDecidir(repo)).toEqual([]);
+    await expect(cobrarLlegada(repo, "est-001")).rejects.toThrow(
+      DecisionImposible,
+    );
+  });
+
+  it("mientras el perro sigue en la casa no se ofrece: la llegada se puede corregir", async () => {
+    montar({
+      estadiasJardin: [{ ...DE_NOCHE, finReal: undefined, estado: "presente" }],
+    });
+    expect(await llegadasPorDecidir(repo)).toEqual([]);
+  });
+
+  it("mira la llegada real, no la agendada", async () => {
+    // Agendado a las 18:00, apareció a las 23:20.
+    montar({
+      estadiasJardin: [
+        { ...DE_NOCHE, inicioProgramado: en("18:00"), inicioReal: en("23:20") },
+      ],
+    });
+    const [llegada] = await llegadasPorDecidir(repo);
+    expect(llegada.monto).toBe(12_000);
+  });
+
+  it("vale también para el hotel, con reserva", async () => {
+    montar({ estadiasJardin: [], reservasHotel: [HOTEL_DE_NOCHE] });
+    const [llegada] = await llegadasPorDecidir(repo);
+    expect(llegada).toMatchObject({ linea: "hotel", monto: 8_000 });
+
+    const pago = await cobrarLlegada(repo, "res-001");
+    expect(pago.concepto).toBe("recargo_llegada_hotel");
+  });
+
+  it("en el hotel va junto al saldo, cada uno por lo suyo", async () => {
+    montar({ estadiasJardin: [], reservasHotel: [HOTEL_DE_NOCHE] });
+    const [dueno] = await cobrosPendientesPorCliente(repo);
+    expect(dueno.pendientes.map((p) => p.tipo).sort()).toEqual([
+      "llegada",
+      "saldo_hotel",
+    ]);
+  });
+
+  it("cobrarPendiente y perdonarPendiente la resuelven como a cualquiera", async () => {
+    const [dueno] = await cobrosPendientesPorCliente(repo);
+    const llegada = dueno.pendientes.find((p) => p.tipo === "llegada")!;
+    const perdonada = await perdonarPendiente(repo, llegada);
+    expect(perdonada.monto).toBe(0);
+
+    const dia = dueno.pendientes.find((p) => p.tipo === "dia")!;
+    await expect(perdonarPendiente(repo, dia)).rejects.toThrow(DecisionImposible);
+    const cobrado = await cobrarPendiente(repo, dia, en("09:00", "2026-06-16"));
+    expect(cobrado.monto).toBe(10_000);
   });
 });

@@ -784,6 +784,18 @@ describe("el perro que llega sin reserva, marcado a destiempo", () => {
     expect(salida.estadia.cotizacion?.total).toBe(14_400);
   });
 
+  it("llegó de verdad con el jardín cerrado: el retiro no le suma recargo por hora", async () => {
+    // La llegada a las 20:48 era la real. Paga el día corto; no hay
+    // "fuera de horario" que avisarle al cuidador ni que decidir después.
+    const { estadia } = await ingresar();
+    const salida = await registrarSalidaJardin(repo, estadia.id, en("22:10"));
+
+    expect(salida.horasFueraDeHorario).toBe(0);
+    expect(salida.recargo).toBe(0);
+    expect(salida.estadia.cotizacion?.lineas).toHaveLength(1);
+    expect(salida.estadia.cotizacion?.total).toBe(10_000);
+  });
+
   it("en el hotel, corregir la llegada tampoco reabre la estadía", async () => {
     montar({ reservasHotel: [RESERVA], estadiasJardin: [] });
     await registrarLlegadaHotel(repo, "res-001", en("10:00", "2026-06-14"));
