@@ -3068,7 +3068,17 @@ publicar; lo que las dispara es un push nuevo (o *Create Deployment* en el
 panel, con el nombre de la rama). El proyecto viejo `lapatoteca2-deprecar`
 sigue conectado al repo y construye cada push por segunda vez: con el plan
 pagado eso ya no es solo cupo, es plata (paso 10 de "Lo que falta hacer
-afuera").
+afuera"). Esa noche Vercel lo marcó "Deployment was blocked", así que no
+construyó.
+
+**Con eso salieron las dos, el 16-12 a las 22:38 UTC.** La demo
+(`21d25c8`, con el "cliente nuevo" del selector) y producción (`3f4a4e2`:
+el retiro tarde del 11-11, las comidas del cuidador y marcar si comió, que
+la dueña había autorizado horas antes). Producción se verificó desde
+afuera: la portada dice "Retiro tarde: con plan" y el JS trae
+`recargoPlanPorBloque` y ya no `horaFueraDeHorario`. `main` quedó un paso
+atrás de `pruebas` a propósito: lo que le falta es el selector de la demo,
+que en producción no se ve, y entra con la próxima publicación.
 
 #### Dónde quedamos (11-11-2026)
 
@@ -3621,13 +3631,11 @@ tema tiene su explicación más arriba en este archivo.
   Publicado el 16-12, con su migración corrida.
 - **El retiro tarde con la regla del 11-11** (16-12): con plan, $500 cada
   media hora entre las 19:00 y las 21:00; pasadas las 21:00, $5.000 para
-  todos; sin gracia (ver "Jardín"). En `main` desde el 16-12; falta que
-  Vercel lo publique.
+  todos; sin gracia (ver "Jardín"). Publicado el 16-12.
 - **Las comidas del día** (16-12): qué hay que servirle a cada perro que
   está en la casa, comida por comida, desde una tarjeta de Hoy, y marcar
   si comió, si comió una parte o si queda pendiente como tarea (ver "Las
-  comidas del día"). En `main` desde el 16-12, con su migración corrida;
-  falta que Vercel lo publique.
+  comidas del día"). Publicado el 16-12, con su migración corrida.
 
 ## 6. Comandos
 
