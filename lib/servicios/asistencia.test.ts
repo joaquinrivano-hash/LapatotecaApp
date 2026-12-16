@@ -19,12 +19,14 @@ import {
   IngresoBloqueado,
   opcionesDeRetiro,
   registrarIngreso,
+  registrarNocheSinReserva,
   revisarIngreso,
   registrarLlegadaHotel,
   registrarLlegadaJardin,
   registrarSalidaHotel,
   registrarSalidaJardin,
 } from "./asistencia";
+import { llegadasPorDecidir, saldosPorEmitir } from "./cobros-pendientes";
 
 const DIA = "2026-06-15";
 const en = (hora: string, dia = DIA) => instanteEnHora(dia, hora);
@@ -492,6 +494,188 @@ describe("ingreso no planificado", () => {
       ahora: en("10:00"),
     });
     expect(revision.cotizacionEstimada.descuentos[0].porcentaje).toBe(0.2);
+  });
+});
+
+describe("el que llega sin reserva y se queda a dormir", () => {
+  // Lo decidió la dueña el 16-12-2026: paga noche de hotel, no un día de
+  // jardín por horas.
+  const MANANA = "2026-06-16";
+
+  function perroAdmisible(): Perro {
+    return {
+      ...PELUSA,
+      vacunas: NEGOCIO.admision.vacunasObligatorias.map((tipo) => ({
+        tipo,
+        fechaAplicacion: "2026-01-01",
+        fechaVencimiento: "2027-01-01",
+      })),
+      desparasitadoHasta: "2027-01-01",
+      sociable: true,
+    };
+  }
+
+  beforeEach(() => {
+    montar({ estadiasJardin: [], reservasHotel: [], perros: [perroAdmisible()] });
+  });
+
+  it("entra como noche de hotel ya en curso, sin abono", async () => {
+    const { reserva } = await registrarNocheSinReserva(repo, {
+      perroId: PELUSA.id,
+      ahora: en("22:10"),
+      marcadoPor: "staff-ana",
+    });
+
+    expect(reserva.estado).toBe("en_curso");
+    expect(reserva.inicioReal).toBe(en("22:10"));
+    expect(reserva.inicioMarcadoEn).toBe(en("22:10"));
+    expect(reserva.inicioMarcadoPor).toBe("staff-ana");
+    // Un bloque: es lo que paga, y lo que se estima que se queda.
+    expect(reserva.finProgramado).toBe(en("22:10", MANANA));
+    expect(reserva.cotizacion.total).toBe(24_000);
+    expect(reserva.cotizacion.abono).toBe(0);
+    expect(await repo.estadiasJardin.porFecha(DIA)).toHaveLength(0);
+  });
+
+  it("la revisión lo cotiza como hotel y no ofrece el plan", async () => {
+    montar({
+      estadiasJardin: [],
+      reservasHotel: [],
+      perros: [perroAdmisible()],
+      planes: [PLAN],
+    });
+
+    const revision = await revisarIngreso(repo, {
+      perroId: PELUSA.id,
+      ahora: en("22:10"),
+      seQuedaADormir: true,
+    });
+
+    expect(revision.linea).toBe("hotel");
+    expect(revision.planDisponible).toBeNull();
+    expect(revision.cotizacionEstimada.total).toBe(24_000);
+
+    await registrarNocheSinReserva(repo, {
+      perroId: PELUSA.id,
+      ahora: en("22:10"),
+    });
+    // El plan de jardín no cubre el hotel: el pack queda como estaba.
+    expect((await repo.planes.obtener(PLAN.id))?.diasUsados).toBe(
+      PLAN.diasUsados,
+    );
+  });
+
+  it("al día siguiente sigue en el Hoy, para marcarle la salida", async () => {
+    await registrarNocheSinReserva(repo, {
+      perroId: PELUSA.id,
+      ahora: en("22:10"),
+    });
+
+    const manana = await cargarDiaDeStaff(repo, MANANA);
+    expect(manana.reservas.map((r) => r.estado)).toEqual(["en_curso"]);
+    expect(manana.presentes).toBe(1);
+  });
+
+  it("al irse, la noche entera queda por emitir, y la llegada por decidir", async () => {
+    const { reserva } = await registrarNocheSinReserva(repo, {
+      perroId: PELUSA.id,
+      ahora: en("22:10"),
+    });
+
+    const salida = await registrarSalidaHotel(
+      repo,
+      reserva.id,
+      en("09:00", MANANA),
+    );
+    expect(salida.saldoPorCobrar).toBe(24_000);
+
+    const saldos = await saldosPorEmitir(repo);
+    expect(saldos.map((s) => s.saldo)).toEqual([24_000]);
+
+    // El recargo por llegar de noche, como en cualquier hotel: lo decide
+    // Administración.
+    const llegadas = await llegadasPorDecidir(repo);
+    expect(llegadas).toHaveLength(1);
+    expect(llegadas[0]).toMatchObject({ linea: "hotel", monto: 8_000 });
+  });
+
+  it("si se pasa del bloque, paga las horas como cualquier hotel", async () => {
+    const { reserva } = await registrarNocheSinReserva(repo, {
+      perroId: PELUSA.id,
+      ahora: en("22:00"),
+    });
+
+    // 24 h + 2 h de tolerancia + 1 h iniciada.
+    const salida = await registrarSalidaHotel(
+      repo,
+      reserva.id,
+      en("00:30", "2026-06-17"),
+    );
+    expect(salida.saldoPorCobrar).toBe(24_000 + 1_000);
+  });
+
+  it("el cupo se revisa también mañana", async () => {
+    const mananaLleno: EstadiaJardin[] = Array.from({ length: 25 }, (_, i) => ({
+      ...estadia(),
+      id: `est-${i}`,
+      perroId: `otro-${i}`,
+      fecha: MANANA,
+      inicioProgramado: en("08:00", MANANA),
+      finProgramado: en("18:00", MANANA),
+    }));
+    montar({
+      estadiasJardin: mananaLleno,
+      reservasHotel: [],
+      perros: [perroAdmisible()],
+    });
+
+    const revision = await revisarIngreso(repo, {
+      perroId: PELUSA.id,
+      ahora: en("22:10"),
+      seQuedaADormir: true,
+    });
+    expect(revision.capacidad.hayCupo).toBe(false);
+    expect(revision.cuposDisponibles).toBe(0);
+    expect(revision.sinReparos).toBe(false);
+  });
+
+  it("no lo registra si ya tiene hotel en esas horas", async () => {
+    montar({
+      estadiasJardin: [],
+      reservasHotel: [RESERVA],
+      perros: [perroAdmisible()],
+    });
+
+    const revision = await revisarIngreso(repo, {
+      perroId: PELUSA.id,
+      ahora: en("22:10"),
+      seQuedaADormir: true,
+    });
+    expect(revision.reservaExistente?.id).toBe(RESERVA.id);
+
+    await expect(
+      registrarNocheSinReserva(repo, {
+        perroId: PELUSA.id,
+        ahora: en("22:10"),
+        forzar: true,
+      }),
+    ).rejects.toThrow(/ya tiene hotel/);
+  });
+
+  it("el que no es cliente tampoco entra de noche", async () => {
+    montar({
+      estadiasJardin: [],
+      reservasHotel: [],
+      perros: [{ ...perroAdmisible(), diaDePrueba: { estado: "pendiente" } }],
+    });
+
+    await expect(
+      registrarNocheSinReserva(repo, {
+        perroId: PELUSA.id,
+        ahora: en("22:10"),
+        forzar: true,
+      }),
+    ).rejects.toThrow(/todavía no es cliente/);
   });
 });
 

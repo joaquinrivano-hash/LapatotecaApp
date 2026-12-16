@@ -107,11 +107,34 @@ esa hora y no cuánto rato se quede el perro.
 - **Tampoco se cobra solo**: es una decisión de Administración, igual que el
   retiro tarde (ver "Quién cobra, y cuándo").
 
-**Sin decidir todavía**: qué paga el perro que llega de noche sin reserva y
-**se queda a dormir**. La dueña contestó "solo le cobraría hotel, $1.000 la
-hora", y eso se puede leer de dos maneras (una noche de hotel, o las horas
-a $1.000 cada una). Hoy la app lo trata como un día de jardín por horas más
-el recargo por llegada: hay que preguntarle antes de tocarlo.
+**El perro sin reserva que se queda a dormir paga noche de hotel**
+(decidido por la dueña el 16-12-2026). Antes la app lo trataba como un día
+de jardín por horas. Ahora el cuidador lo registra con **"Se queda a
+dormir"** en "Llegó un perro sin reserva", y entra como una estadía de
+**hotel** ya en curso (`registrarNocheSinReserva`, en
+`lib/servicios/asistencia.ts`):
+
+- **Sin abono y sin cobro.** Nadie reservó, así que no hay nada que
+  restar: cuando se va, el retiro re-cotiza con la hora real y la noche
+  entera aparece en los saldos de hotel de `/admin/pagos`, igual que el día
+  del perro sin reserva aparece en los días por cobrar.
+- **Toda estadía paga al menos un bloque**, así que se estima que se queda
+  24 horas: es lo que paga, y un retiro antes sale al mismo precio. Si se
+  pasa del bloque, paga las horas como cualquier hotel.
+- **El plan de jardín no la cubre** y no se le descuenta un día.
+- **El cupo se revisa también mañana**, porque la noche cruza el día.
+- **Es hotel desde que entra**, no un día de jardín que se convierte al
+  irse: el jardín no cruza días, así que una jornada abierta no aparece en
+  el Hoy de mañana y el cupo de la noche quedaría sin contar.
+- **El recargo por llegar de noche sigue siendo una decisión**, como en
+  cualquier hotel: aparece en la cola de llegadas y se cobra o se perdona.
+  La dueña dijo "solo le cobraría hotel", que se puede leer como "en vez
+  del jardín" o "sin recargo"; queda en la cola, y si no corresponde se
+  perdona ahí.
+
+No necesitó migración: el equipo ya podía insertar en `reservas_hotel`, y
+`lo_que_cuida_la_casa` solo frena al dueño. La prueba de aislamiento lo
+verifica. **Publicado el 16-12** (`e41cfb1`), con permiso de la dueña.
 
 ### Planes de jardín
 
@@ -276,8 +299,9 @@ app/
                · equipo/bienvenida/ (donde llega el correo de invitación)
   ingresar/    login (correo y contraseña, o el selector en el prototipo)
                · clave/ (contraseña nueva desde el correo)
-  staff/       Hoy · buscar · reportes · incidentes
+  staff/       Hoy · tareas · buscar · reportes · incidentes
   admin/       KPIs · calendario · clientes · pagos · planes · inventario
+               tareas (las tareas diarias del equipo)
                configuracion (qué se le pide a una ficha, listas, WhatsApp
                y cuenta de la casa) · equipo (turnos y accesos) · datos
   offline/     pantalla de caída del service worker
@@ -547,8 +571,12 @@ cotización "original" ya era la pisada.
   se va a cobrar.
 - **El saldo nunca es negativo.** Si el perro se va antes y el abono cubre
   más que la estadía, la cola no ofrece nada y **no nace una devolución**:
-  el folleto solo habla de cancelar con 48 horas, no de irse antes. Falta
-  que la dueña diga si esa diferencia se devuelve.
+  el folleto solo habla de cancelar con 48 horas, no de irse antes. La
+  dueña lo dio por cerrado el 16-12-2026 ("como el hotel se abona parcial
+  primero y se paga al cerrar la salida, no debería pasar eso"), así que
+  se queda así. Solo pasa si el perro se va antes de la mitad de lo
+  reservado: reservó cuatro noches ($96.000, abonó $48.000) y se fue
+  después de una ($24.000).
 
 El retiro no pasa por SQL —`reservar_hotel` es la gemela del precio **al
 reservar**—, así que esto no tocó la base. Lo que no se recupera: una
@@ -835,7 +863,12 @@ enfrente lo que necesita saber —cupos libres, vacunas vencidas, plan con
 saldo, cuánto sale— y después registra la realidad.
 
 Lo único que sí se bloquea es registrar dos veces al mismo perro el mismo día:
-eso no es una decisión, es un error.
+eso no es una decisión, es un error. Desde el 16-12 cuenta también una
+reserva de hotel que se pisa con esas horas: ese perro no llegó sin
+reserva, le falta marcar la llegada.
+
+Si **se queda a dormir**, entra como noche de hotel y no como día de
+jardín (ver "Llegar fuera del horario de atención").
 
 Solo aplica a perros que ya son clientes. Uno nuevo necesita su día de prueba
 antes de quedarse, así que no puede entrar por esta vía. **Y eso no se
@@ -1750,6 +1783,61 @@ En la base son dos columnas `jsonb` en `turnos`
 ubicación la escribe quien ficha, igual que la hora. La prueba de
 aislamiento lo verifica.
 
+### Las tareas diarias
+
+`lib/rules/tareas-diarias.ts`, `lib/servicios/tareas-diarias.ts`,
+`/staff/tareas`, la tarjeta de Hoy (`components/staff/resumen-tareas.tsx`)
+y `/admin/tareas`. Lo pidió la dueña el 16-12-2026, con esta forma:
+Administración define **qué días de la semana**, **cada cuánto** y **a qué
+hora conviene**; el cuidador ve su lista del día y la va marcando.
+
+Una `TareaDiaria` tiene `diasDeLaSemana`, `horasRecomendadas`,
+`cadaSemanas` y `desde`. Lo marcado es un `RegistroDeTareaDiaria`, uno por
+tarea, día y hora.
+
+- **La hora es recomendada.** Ordena la lista y, pasado un margen
+  (`NEGOCIO.tareasDiarias.minutosDeMargen`), avisa en ámbar "ya pasó su
+  hora". No bloquea ni castiga: con veinte perros el desayuno se da cuando
+  se puede, y una lista que retara por diez minutos se dejaría de abrir.
+- **Varias horas es varias veces al día.** "Cambiar las aguas" a las 9, a
+  las 14 y a las 19 son tres filas y se marcan por separado. Sin hora, la
+  tarea va al final: "en algún momento" no compite con "a las nueve".
+- **La periodicidad se cuenta por semanas del calendario**, de lunes a
+  domingo, desde la semana de `desde`. Contando días, una tarea de martes y
+  viernes cada dos semanas creada un miércoles tocaría el viernes de una
+  semana y el martes de la siguiente. `tocaEseDia` es la regla y
+  `proximaVez` la dice en palabras; el editor la muestra antes de guardar,
+  porque "cada 2 semanas" sin saber cuál de las dos no dice nada.
+- **Desmarcar no borra**: deja el registro en `pendiente`. Con un borrado,
+  lo que marcó José y desmarca Flo dependería de quién puede borrar qué;
+  con un cambio de estado vale el último que tocó, y queda dicho quién fue.
+- **La lista la arma Administración, nunca el turno.** Si el turno pudiera
+  editarla, una tarea sin hacer se arreglaría borrándola. Y las tareas se
+  **archivan**, no se borran: lo ya marcado sigue teniendo de qué.
+- **El orden de la lista no cambia al marcar.** Una fila que salta de lugar
+  justo cuando se toca hace marcar la de al lado; lo hecho se apaga en su
+  sitio.
+- **La tarjeta de Hoy se esconde sola** cuando no hay tareas, y también si
+  la consulta falla: Hoy es la pantalla con la que se reciben los perros y
+  una tarjeta que no cargó no puede taparla. El error se explica al entrar
+  a la pestaña.
+- **El seed no trae tareas.** `/admin/tareas` ofrece cargar las sugeridas
+  (`NEGOCIO.tareasDiarias.sugeridas`): compara por nombre, así que se puede
+  tocar dos veces y no pisa una que la casa ya ajustó. Las horas de los
+  reportes son las ventanas del folleto; **las demás las puso una sesión**
+  y hay que ajustarlas a como trabaja la casa.
+- **La firma la pone la base** (`firmar_el_registro_de_tarea_diaria`),
+  igual que `firmar_la_marca`. Quien administra y cubre un turno firma como
+  "Administración", porque no tiene nombre de equipo.
+
+Lo que **no** es: la rama `claude/tareas-del-dia` (28-10), que sigue sin
+fusionar. Aquella salió de leer el grupo de WhatsApp y trae rondas fijas
+por comida, encargos que se arrastran, remedios y el reporte para el grupo.
+La dueña pidió el 16-12 hacer **solo esto** y dejar lo otro guardado. Las
+tablas llevan otro nombre (`tareas_diarias`, `registros_de_tareas_diarias`)
+a propósito: si algún día se trae aquella rama, sus `tareas` y
+`registros_de_tareas` no chocan con estas.
+
 ### El calendario y su semáforo
 
 En la tira de días el color va al revés de un semáforo de alerta: **verde desde
@@ -2441,8 +2529,8 @@ el prototipo —datos del seed en el navegador y el selector "Soy cliente /
 Trabajo acá / Administro"—. Lo que la pone en modo prototipo no está en el
 código sino en Vercel: una variable `NEXT_PUBLIC_ORIGEN_DATOS=local` cargada
 **solo en Preview y solo para la rama `prueba/demo`**, que le gana a la
-general de Preview. La rama se puso al día con `main` el 16-12 (`2db13e8`),
-que es cuando pasó a partir con los 10 clientes de prueba de la sección 9.
+general de Preview. La rama se puso al día con `main` el 16-12 (`e41cfb1`);
+ese día pasó a partir con los 10 clientes de prueba de la sección 9.
 **Sin confirmar** que la dueña ya cargó la variable: si el link
 pide correo y contraseña en vez de mostrar el selector, la variable no está o
 falta el Redeploy (Vercel mete las `NEXT_PUBLIC_` al construir).
@@ -2565,6 +2653,7 @@ no tienen un orden que no rompa nada (ver más abajo): el código llegó a
 | `20261026120000_ubicacion_del_fichaje` | `turnos.entrada_ubicacion` y `turnos.salida_ubicacion`, dónde estaba el celular al fichar. **Va antes que su código**: con el código nuevo y sin estas columnas, fichar falla; al revés no rompe nada, porque el código viejo no las nombra | **Corrida el 30-11-2026** por la dueña, verificada desde afuera: `entrada_ubicacion` y `salida_ubicacion` dan `401` y el control da `400` |
 | `20261106120000_lo_que_el_dueno_no_se_salta` | Las funciones `agendar_dia_suelto`, `reservar_hotel` y `comprar_en_tienda`; el disparador `lo_que_cuida_la_casa` (admisión, cupo bajo candado, duplicados, horizonte); el dueño deja de insertar cobros, órdenes, suscripciones, días y reservas directo; `descontar_stock` solo para el equipo. **Va junto con su código, como `planes_y_dia_de_prueba`**: el código nuevo llama funciones que sin ella no existen, y el código viejo inserta directo lo que ella bloquea. Se corre la migración y se publica `main` en seguida, minutos y no días. **Se corrigió el 11-11, antes de correrla**: `reservar_hotel` ya no da el 10% por plan de jardín y cobra los paseos con la promo de tres. Si alguien alcanzó a correr la versión anterior, se vuelve a correr entera: es repetible | **Corrida el 11-11-2026**, la versión corregida, verificada desde afuera: sus tres funciones dan `401` |
 | `20261130120000_plan_por_confirmar` | `planes.por_confirmar`, `comprar_plan_de_jardin` y `agendar_dia_con_plan` redefinidas y el disparador `confirmar_el_plan_pagado`: el plan comprado no se usa hasta que su cobro se marca pagado. **No está acoplada** y puede ir antes o después de su código (ver "Planes de jardín"). Si alguna vez se vuelve a correr `planes_y_dia_de_prueba` suelto, hay que correr esta después: redefine sus dos funciones | **Corrida el 30-11-2026** por la dueña ("success"), verificada desde afuera: `planes?select=por_confirmar` da `401` y el control `columna_inventada` da `400`. Las dos funciones y el disparador van en el mismo archivo y no se distinguen desde afuera; si hay duda: `select count(*) from pg_trigger where tgname = 'confirmar_el_plan_pagado';` tiene que dar 1 |
+| `20261216120000_tareas_diarias` | Las tablas `tareas_diarias` y `registros_de_tareas_diarias`, sus permisos y el disparador que firma lo marcado. **No está acoplada**: el código viejo no las nombra, así que se corre ANTES de publicar. Sin ella, `/staff/tareas` y `/admin/tareas` dicen que no pudieron cargar y la tarjeta de Hoy no aparece; el resto de la app sigue igual | **Sin confirmar.** Se verifica desde afuera con `GET /rest/v1/tareas_diarias?select=cada_semanas&limit=1`: `401` es que corrió, `404` que no |
 | `20261105120000_traslado_y_paseos` | `servicios.con_regreso`, `servicios.cantidad` y `reservas_hotel.paseos_cortos_contratados`: el traslado de ida y vuelta, los paseos sueltos por cantidad y el paseo de 15 min del hotel. **No está acoplada**: sin ella, agendar un traslado con regreso, un pack de paseos o una reserva con paseo de 15 min falla al guardar (columna que no existe), pero todo lo demás sigue igual, así que se puede correr después de publicar | Corrida el 5-11-2026, verificada desde afuera: las tres columnas dan `401` |
 
 La regla de acá en adelante:
@@ -2715,8 +2804,8 @@ que se marcó" y "Quién cobra, y cuándo". No tocó la base.
 Ese mismo día la dueña definió el **recargo por llegar fuera del horario de
 atención** ($5.000, $8.000 y $12.000 desde las 21:00) y que el perro que
 llega con el jardín cerrado no paga retiro tarde. Hecho en `pruebas` y
-publicado el 16-12. Ver "Llegar fuera del horario de atención", que deja
-anotada una pregunta abierta: qué paga el que se queda a dormir.
+publicado el 16-12. Ver "Llegar fuera del horario de atención". El que
+se queda a dormir paga noche de hotel: lo contestó la dueña el 16-12.
 
 Y uno del hotel, **arreglado el 3-12 en `pruebas`** (`ae60eee`) y
 **publicado el 16-12**: al marcar la salida, la
@@ -2730,9 +2819,10 @@ los tests pasan por el flujo real. Ver "Quién cobra, y cuándo". No tocó la
 base. Como el abono se lee del cobro, desde que se publicó también salen
 bien las estadías que ya estaban cerradas.
 
-Dos cosas que salieron mirando esto y quedan para la dueña: si el perro se
-va antes y el abono cubre más que la estadía, hoy no se devuelve nada ni
-aparece en ninguna pantalla; y el descuento de segundo perro del hotel solo
+Dos cosas que salieron mirando esto: si el perro se va antes y el abono
+cubre más que la estadía, no se devuelve nada ni aparece en ninguna
+pantalla —la dueña dijo el 16-12 que no debería pasar, así que se queda
+así—; y queda para ella que el descuento de segundo perro del hotel solo
 se da cuando el hermano tiene un día de **jardín** ese día
 (`indiceDeSegundoPerro` mira las estadías del jardín, en la app y en
 `hay_otro_perro_del_dueno`): dos hermanos que se quedan los dos en el hotel
@@ -2749,10 +2839,27 @@ tocó la base. Las dos se verificaron desde afuera: el JS de `/ingresar`
 trae `casosDePrueba`, y el de la portada trae `llegadaFueraDeHorario`,
 que antes de subir no estaba.
 
-Quedan dos preguntas para la dueña que salieron de estos arreglos: qué
-paga el perro que llega de noche sin reserva y se queda a dormir, y si
-se devuelve la diferencia cuando un perro de hotel se va antes y el
-abono cubre más que la estadía.
+Las dos preguntas que salieron de estos arreglos las contestó la dueña
+ese mismo día. El perro que llega de noche sin reserva y se queda a
+dormir **paga noche de hotel**: es la opción "Se queda a dormir" (ver
+"Llegar fuera del horario de atención"), **publicada el 16-12** sola, con
+permiso de la dueña, sin las tareas diarias de abajo. `main` y
+`prueba/demo` quedaron en `e41cfb1`. Se verificó desde afuera por el
+estado de Vercel en ese commit y porque el sitio cambió de build en ese
+momento: el texto está en el código de `/staff`, que sin sesión no se
+puede descargar.
+Y la diferencia cuando un perro de hotel se va antes "no debería pasar",
+así que no se devuelve nada y queda como estaba.
+
+**El 16-12, las tareas diarias.** La dueña pidió una sección de tareas
+diarias para el cuidador, con horas recomendadas, y otra en Administración
+para definirlas por día de la semana y periodicidad. Hecho y en `pruebas`,
+**sin publicar**: necesita su migración `20261216120000_tareas_diarias`
+corrida ANTES (paso 15 de "Lo que falta hacer afuera"). Ver "Las tareas
+diarias". Con eso `pruebas` va por delante de `main` otra vez: 1.250 tests
+y 160 comprobaciones de aislamiento en verde. Cierra E1 de la lista del
+11-11 en la forma que ella eligió; la pizarra (E4), las comidas (E3) y las
+ventanas de reportes (E2) siguen por conversar.
 
 #### Dónde quedamos (11-11-2026)
 
@@ -3147,6 +3254,14 @@ Lo que una sesión no puede hacer sola. Se tacha acá cuando se hace.
     día de jardín, una reserva de hotel y una compra: las tres tienen que
     quedar pendientes en `/admin/pagos`.
 
+15. **Correr `20261216120000_tareas_diarias` en el editor SQL, ANTES de
+    publicar las tareas diarias.** Crea dos tablas y no toca nada de lo
+    publicado, así que correrla antes no le hace nada a producción. Se
+    confirma desde afuera con
+    `GET /rest/v1/tareas_diarias?select=cada_semanas&limit=1`: `401` es
+    que existe, `404` que no. Después de publicar, en `/admin/tareas` se
+    cargan las sugeridas y se ajustan los días y las horas a la casa.
+
 **Decisiones de producto abiertas:**
 
 - ~~**La tienda nace pagada**~~ — igualada el 6-11-2026 con
@@ -3281,6 +3396,11 @@ tema tiene su explicación más arriba en este archivo.
   el recargo por llegar después de las 21:00 es su propia cola en Pagos,
   y el saldo de hotel se calcula contra el abono que se cobró (ver "Quién
   cobra, y cuándo" y "Llegar fuera del horario de atención").
+
+- **Las tareas diarias** (16-12): la pestaña Tareas del cuidador, con la
+  lista del día y sus horas recomendadas, y `/admin/tareas` para definirlas
+  por día de la semana y periodicidad (ver "Las tareas diarias"). En
+  `pruebas`, esperando su migración.
 
 ## 6. Comandos
 

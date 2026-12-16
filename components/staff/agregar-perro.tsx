@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import {
   AlertTriangle,
   CalendarCheck,
+  Moon,
   Search,
   Ticket,
   UserPlus,
@@ -30,6 +31,7 @@ import { useAccion, useConsulta } from "@/lib/hooks/use-consulta";
 import {
   opcionesDeRetiro,
   registrarIngreso,
+  registrarNocheSinReserva,
   revisarIngreso,
 } from "@/lib/servicios/asistencia";
 import { useSesion } from "@/lib/store/sesion";
@@ -79,6 +81,7 @@ function Contenido({ onListo }: { onListo: () => void }) {
   const [texto, setTexto] = useState("");
   const [perro, setPerro] = useState<Perro | null>(null);
   const [finMinutos, setFinMinutos] = useState<number | null>(null);
+  const [seQueda, setSeQueda] = useState(false);
 
   const encontrados = useConsulta(
     (repo) => (texto.trim() ? repo.perros.buscar(texto) : Promise.resolve([])),
@@ -90,7 +93,12 @@ function Contenido({ onListo }: { onListo: () => void }) {
       <Revision
         perro={perro}
         finMinutos={finMinutos}
-        onCambiarRetiro={setFinMinutos}
+        seQueda={seQueda}
+        onCambiarRetiro={(minutos) => {
+          setFinMinutos(minutos);
+          setSeQueda(false);
+        }}
+        onQuedarse={() => setSeQueda(true)}
         onVolver={() => setPerro(null)}
         onListo={onListo}
       />
@@ -222,13 +230,18 @@ function Contenido({ onListo }: { onListo: () => void }) {
 function Revision({
   perro,
   finMinutos,
+  seQueda,
   onCambiarRetiro,
+  onQuedarse,
   onVolver,
   onListo,
 }: {
   perro: Perro;
   finMinutos: number | null;
+  /** Se queda a dormir: entra como noche de hotel. */
+  seQueda: boolean;
   onCambiarRetiro: (minutos: number) => void;
+  onQuedarse: () => void;
   onVolver: () => void;
   onListo: () => void;
 }) {
@@ -243,27 +256,41 @@ function Revision({
 
   const revision = useConsulta(
     (repo) =>
-      revisarIngreso(repo, { perroId: perro.id, finEstimadoMinutos: retiro }),
-    [perro.id, retiro],
+      revisarIngreso(repo, {
+        perroId: perro.id,
+        finEstimadoMinutos: retiro,
+        seQuedaADormir: seQueda,
+      }),
+    [perro.id, retiro, seQueda],
   );
 
   async function registrar() {
     const forzar = !(revision.datos?.sinReparos ?? false);
-    const { estadia } = await ejecutar((repo) =>
-      registrarIngreso(repo, {
-        perroId: perro.id,
-        finEstimadoMinutos: retiro,
-        forzar,
-        // Registrarlo es marcar su llegada: lleva la firma de quien lo hizo.
-        marcadoPor: yo,
-      }),
+    // Registrarlo es marcar su llegada: lleva la firma de quien lo hizo.
+    const registrada = await ejecutar(async (repo) =>
+      seQueda
+        ? (
+            await registrarNocheSinReserva(repo, {
+              perroId: perro.id,
+              forzar,
+              marcadoPor: yo,
+            })
+          ).revision
+        : (
+            await registrarIngreso(repo, {
+              perroId: perro.id,
+              finEstimadoMinutos: retiro,
+              forzar,
+              marcadoPor: yo,
+            })
+          ).revision,
     );
     // Fuera del horario de atención se avisa, sin el monto: el recargo por
     // llegada lo decide Administración, no quien abre la puerta.
     const fueraDeHorario =
-      estadia.inicioReal !== undefined &&
-      calcularRecargoPorLlegada(estadia.inicioReal) !== null;
+      calcularRecargoPorLlegada(registrada.inicio) !== null;
     const notas = [
+      seQueda ? "Se queda a dormir: entra como noche de hotel." : null,
       forzar ? "Registrado con reparos: quedó anotado en el día." : null,
       fueraDeHorario
         ? "Llegó fuera de horario: queda anotado para Administración."
@@ -276,7 +303,9 @@ function Revision({
   }
 
   const datos = revision.datos;
-  const yaEsta = datos?.estadiaExistente ?? null;
+  const yaEsta = datos
+    ? datos.estadiaExistente !== null || datos.reservaExistente !== null
+    : false;
 
   return (
     <>
@@ -306,8 +335,10 @@ function Revision({
           <p className="bg-secondary flex items-start gap-2 rounded-xl p-3 text-sm">
             <CalendarCheck className="mt-0.5 size-4 shrink-0" />
             <span>
-              {perro.nombre} ya está agendado hoy. Márcale la llegada desde la
-              lista de Hoy.
+              {datos.reservaExistente
+                ? `${perro.nombre} ya tiene hotel en esas horas.`
+                : `${perro.nombre} ya está agendado hoy.`}{" "}
+              Márcale la llegada desde la lista de Hoy.
             </span>
           </p>
         ) : (
@@ -322,7 +353,7 @@ function Revision({
                     onClick={() => onCambiarRetiro(opcion.minutos)}
                     className={cn(
                       "rounded-xl border-2 px-3 py-3 text-sm font-semibold transition-all",
-                      retiro === opcion.minutos
+                      !seQueda && retiro === opcion.minutos
                         ? "border-primary bg-primary/10 text-primary"
                         : "border-border text-muted-foreground",
                     )}
@@ -333,6 +364,27 @@ function Revision({
                     </span>
                   </button>
                 ))}
+                {/* El que se queda a dormir paga noche de hotel, no horas de
+                    jardín (lo decidió la dueña el 16-12-2026). Va siempre a
+                    la vista: de noche es la pregunta que más importa. */}
+                <button
+                  type="button"
+                  onClick={onQuedarse}
+                  className={cn(
+                    "col-span-2 flex items-center justify-center gap-2 rounded-xl border-2 px-3 py-3 text-sm font-semibold transition-all",
+                    seQueda
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border text-muted-foreground",
+                  )}
+                >
+                  <Moon className="size-4 shrink-0" />
+                  <span>
+                    Se queda a dormir
+                    <span className="block text-xs font-normal">
+                      noche de hotel, hasta mañana
+                    </span>
+                  </span>
+                </button>
               </div>
             </div>
 
@@ -350,8 +402,16 @@ function Revision({
 
             <div className="bg-secondary/50 flex items-center justify-between gap-3 rounded-xl p-3">
               <span className="flex items-center gap-2 text-sm font-semibold">
-                <Ticket className="size-4 shrink-0" />
-                {datos.planDisponible ? "Con plan vigente" : "Día suelto"}
+                {datos.linea === "hotel" ? (
+                  <Moon className="size-4 shrink-0" />
+                ) : (
+                  <Ticket className="size-4 shrink-0" />
+                )}
+                {datos.linea === "hotel"
+                  ? "Noche de hotel"
+                  : datos.planDisponible
+                    ? "Con plan vigente"
+                    : "Día suelto"}
               </span>
               {datos.planDisponible ? (
                 <Badge variant="jardin">

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   AlertTriangle,
   CameraIcon,
+  ClipboardList,
   Home,
   LogOut,
   Search,
@@ -22,6 +23,7 @@ import { hoyDelStaff } from "@/lib/servicios/asistencia";
 
 const NAVEGACION = [
   { href: "/staff", etiqueta: "Hoy", icono: Home },
+  { href: "/staff/tareas", etiqueta: "Tareas", icono: ClipboardList },
   { href: "/staff/buscar", etiqueta: "Buscar", icono: Search },
   { href: "/staff/reportes", etiqueta: "Reporte", icono: CameraIcon },
   { href: "/staff/incidentes", etiqueta: "Incidentes", icono: AlertTriangle },
@@ -95,7 +97,7 @@ export default function StaffLayout({
 
       {/* Navegación abajo: es donde llega el pulgar. */}
       <nav className="bg-card/95 fixed inset-x-0 bottom-0 z-30 border-t border-border/60 backdrop-blur-sm">
-        <div className="mx-auto flex w-full max-w-2xl items-stretch justify-around px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex w-full max-w-2xl items-stretch justify-around gap-1 px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           {NAVEGACION.map(({ href, etiqueta, icono: Icono }) => {
             const activo =
               href === "/staff" ? ruta === href : ruta.startsWith(href);
@@ -104,7 +106,10 @@ export default function StaffLayout({
                 key={href}
                 href={href}
                 className={cn(
-                  "flex min-w-18 flex-col items-center gap-0.5 rounded-2xl px-3 py-2 text-xs font-semibold transition-colors",
+                  // Cinco pestañas: `min-w-0 flex-1` las reparte parejo. Con el
+                  // ancho mínimo que tenían cuatro, la quinta no cabía en un
+                  // teléfono angosto.
+                  "flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl px-1 py-2 text-xs font-semibold transition-colors",
                   activo
                     ? "text-primary bg-primary/10"
                     : "text-muted-foreground hover:text-foreground",

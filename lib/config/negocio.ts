@@ -301,6 +301,76 @@ export const NEGOCIO = {
      */
     precisionMaximaM: 150,
   },
+
+  /** Las tareas diarias del equipo. */
+  tareasDiarias: {
+    /** Lo que se puede elegir en "cada cuántas semanas". */
+    opcionesDeSemanas: [1, 2, 3, 4],
+    /**
+     * Cuánto después de su hora una tarea sin marcar se muestra como
+     * pasada. La hora es recomendada, así que hay margen: una lista que se
+     * pone en ámbar a las 9:01 se deja de mirar.
+     */
+    minutosDeMargen: 45,
+    /**
+     * Un punto de partida para la casa que todavía no cargó ninguna. Es una
+     * sugerencia que Administración carga con un botón y después ajusta:
+     * las horas de los reportes son las ventanas del folleto, y el resto es
+     * lo que se repite en cualquier jornada con perros.
+     */
+    sugeridas: [
+      {
+        titulo: "Desayuno",
+        instrucciones: "Revisa la ración de cada perro en su ficha y anota quién no comió.",
+        diasDeLaSemana: [0, 1, 2, 3, 4, 5, 6],
+        horasRecomendadas: ["08:00"],
+        cadaSemanas: 1,
+      },
+      {
+        titulo: "Recoger cacas y cambiar las aguas",
+        diasDeLaSemana: [0, 1, 2, 3, 4, 5, 6],
+        horasRecomendadas: ["09:00", "14:00", "19:00"],
+        cadaSemanas: 1,
+      },
+      {
+        titulo: "Mandar el reporte a los dueños",
+        instrucciones: "Con foto, desde la pestaña Reporte.",
+        diasDeLaSemana: [0, 1, 2, 3, 4, 5, 6],
+        horasRecomendadas: ["09:30", "14:00", "18:30"],
+        cadaSemanas: 1,
+      },
+      {
+        titulo: "Almuerzo",
+        diasDeLaSemana: [0, 1, 2, 3, 4, 5, 6],
+        horasRecomendadas: ["13:00"],
+        cadaSemanas: 1,
+      },
+      {
+        titulo: "Cena",
+        diasDeLaSemana: [0, 1, 2, 3, 4, 5, 6],
+        horasRecomendadas: ["19:30"],
+        cadaSemanas: 1,
+      },
+      {
+        titulo: "Barrer y trapear",
+        diasDeLaSemana: [0, 1, 2, 3, 4, 5, 6],
+        horasRecomendadas: ["11:00"],
+        cadaSemanas: 1,
+      },
+      {
+        titulo: "Lavar el patio",
+        diasDeLaSemana: [2],
+        horasRecomendadas: ["10:30"],
+        cadaSemanas: 1,
+      },
+      {
+        titulo: "Lavar camas y mantas",
+        diasDeLaSemana: [5],
+        horasRecomendadas: ["15:00"],
+        cadaSemanas: 2,
+      },
+    ],
+  },
 } as const;
 
 export type TipoVacuna = (typeof NEGOCIO.admision.vacunasObligatorias)[number];

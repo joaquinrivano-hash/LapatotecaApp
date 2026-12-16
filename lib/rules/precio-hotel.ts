@@ -294,8 +294,9 @@ export function abonoCobrado(
  * Lo que falta por cobrar: el total real menos el abono ya cobrado.
  *
  * Nunca es negativo. Si el perro se fue antes y el abono cubre más que la
- * estadía, acá no nace una devolución: eso no está definido en el folleto y
- * lo conversa Administración.
+ * estadía, acá no nace una devolución. La dueña lo dio por cerrado el
+ * 16-12-2026: el abono es la mitad y el resto se paga al retiro, así que
+ * solo pasa si el perro se va antes de la mitad de lo reservado.
  */
 export function saldoHotel(totalReal: number, abono: number): number {
   return Math.max(0, totalReal - abono);
