@@ -1896,14 +1896,56 @@ de almuerzo la pregunta es quiénes comen ahora y cuánto.
   que la ficha sí diga, y la tarjeta de Hoy lo avisa.
 - **"La que viene"** se decide en el render y con un margen
   (`minutosDeMargen`): a las 13:20 sigue siendo el almuerzo.
-- **Es de solo lectura**, y por eso no necesitó migración: no se marca qué
-  se sirvió. Si la dueña lo pide, es una tabla como
-  `registros_de_tareas_diarias`.
+- **Qué come no se edita acá**: lo anota el dueño en la ficha y lo corrige
+  Administración. Lo que sí se marca es cómo le fue (ver abajo).
 - **Va como tarjeta en Hoy y no como pestaña**: la barra de abajo tiene
   cinco, y con seis "Incidentes" no cabe en un teléfono de 360 de ancho.
   Mientras se mira, la pestaña marcada sigue siendo Hoy.
 - En la demo, Luna y Simón (hotel) desayunan y cenan, Maia almuerza con su
   alergia al pollo, y Chispa —en su día de prueba— no tiene comida anotada.
+
+#### Marcar si comió
+
+Lo pidió la dueña el 16-12, horas después de la pantalla: "poder marcar si
+comió o no; si no come, elegir si dejar pendiente como tarea o anotar si
+comió solo fracción". `RegistroDeComida`, `marcarComida` y
+`components/staff/marcar-comida.tsx`.
+
+- **Comió es un toque**, con un botón grande: es lo que pasa casi siempre
+  y se marca con el plato en la otra mano. Lo demás va detrás de **"No
+  comió"**, que abre las tres salidas:
+  - **Dejar pendiente**: queda como tarea, para volver a ofrecérsela.
+  - **Comió solo una parte**: ¼, ½ o ¾ (`FRACCIONES_DE_COMIDA`). Son tres
+    y no un número libre: con el plato en la mano nadie distingue un 40%
+    de un 50%.
+  - **No comió nada**: la respuesta final, cuando ya no se le va a ofrecer.
+- **La pendiente es una tarea de verdad**: sale arriba en la pestaña Tareas
+  (`components/staff/comidas-pendientes.tsx`) y la tarjeta de Hoy la
+  cuenta en ámbar. Si viviera solo en la pantalla de comidas habría que
+  acordarse de volver, y eso es justo lo que se olvida. Se cierra desde
+  cualquiera de los dos lados, con los mismos botones.
+- **Un registro por perro, día y comida.** Marcar de nuevo **corrige** el
+  que había —el que quedó pendiente al almuerzo y comió a las tres pasa a
+  "comió", firmado por quien lo cerró— y la fracción se borra cuando el
+  resultado deja de ser "una parte". En la base lo cuida un `unique`.
+- **No hay "desmarcar"**: lo marcado se cambia por otra respuesta
+  ("Cambiar"). El equipo no borra registros, igual que en las tareas.
+- **Al que todavía no llega no se le marca nada**: no se le puede dar de
+  comer. Los botones aparecen cuando está en la casa (o ya se fue).
+- **El orden de la lista no cambia al marcar**, por lo mismo que en las
+  tareas.
+- **No hace arrastre**: una comida pendiente de ayer no aparece hoy. Un
+  almuerzo que no se comió ayer no se ofrece hoy.
+- **La firma la pone la base** (`firmar_el_registro_de_comida`).
+- **Si la tabla no existe, la lista sale igual** (`sePuedeMarcar`): qué
+  darle de comer a un perro no puede depender de una tabla que sirve para
+  anotar si se lo comió. Sin la migración solo se esconden los botones.
+- **Lo ve el equipo y nadie más.** El dueño no ve si su perro comió, ni
+  Administración tiene todavía una pantalla que lo resuma: es lo que
+  falta si la dueña quiere mirarlo después o contárselo al dueño.
+
+La migración es `20261216130000_registros_de_comidas`, y no está acoplada:
+se corre ANTES de publicar.
 
 ### El calendario y su semáforo
 
@@ -2722,6 +2764,7 @@ no tienen un orden que no rompa nada (ver más abajo): el código llegó a
 | `20261106120000_lo_que_el_dueno_no_se_salta` | Las funciones `agendar_dia_suelto`, `reservar_hotel` y `comprar_en_tienda`; el disparador `lo_que_cuida_la_casa` (admisión, cupo bajo candado, duplicados, horizonte); el dueño deja de insertar cobros, órdenes, suscripciones, días y reservas directo; `descontar_stock` solo para el equipo. **Va junto con su código, como `planes_y_dia_de_prueba`**: el código nuevo llama funciones que sin ella no existen, y el código viejo inserta directo lo que ella bloquea. Se corre la migración y se publica `main` en seguida, minutos y no días. **Se corrigió el 11-11, antes de correrla**: `reservar_hotel` ya no da el 10% por plan de jardín y cobra los paseos con la promo de tres. Si alguien alcanzó a correr la versión anterior, se vuelve a correr entera: es repetible | **Corrida el 11-11-2026**, la versión corregida, verificada desde afuera: sus tres funciones dan `401` |
 | `20261130120000_plan_por_confirmar` | `planes.por_confirmar`, `comprar_plan_de_jardin` y `agendar_dia_con_plan` redefinidas y el disparador `confirmar_el_plan_pagado`: el plan comprado no se usa hasta que su cobro se marca pagado. **No está acoplada** y puede ir antes o después de su código (ver "Planes de jardín"). Si alguna vez se vuelve a correr `planes_y_dia_de_prueba` suelto, hay que correr esta después: redefine sus dos funciones | **Corrida el 30-11-2026** por la dueña ("success"), verificada desde afuera: `planes?select=por_confirmar` da `401` y el control `columna_inventada` da `400`. Las dos funciones y el disparador van en el mismo archivo y no se distinguen desde afuera; si hay duda: `select count(*) from pg_trigger where tgname = 'confirmar_el_plan_pagado';` tiene que dar 1 |
 | `20261216120000_tareas_diarias` | Las tablas `tareas_diarias` y `registros_de_tareas_diarias`, sus permisos y el disparador que firma lo marcado. **No está acoplada**: el código viejo no las nombra, así que se corre ANTES de publicar. Sin ella, `/staff/tareas` y `/admin/tareas` dicen que no pudieron cargar y la tarjeta de Hoy no aparece; el resto de la app sigue igual | **Corrida el 16-12-2026** por la dueña, verificada desde afuera: `tareas_diarias` y `registros_de_tareas_diarias` dan `401` con sus columnas, el control `columna_inventada` da `400` y `tabla_inventada` da `404`. Con esta son **las 21** |
+| `20261216130000_registros_de_comidas` | La tabla `registros_de_comidas`, sus permisos, el `unique` de un registro por perro, día y comida, y el disparador que firma lo marcado. **No está acoplada**: el código viejo no la nombra, así que se corre ANTES de publicar. Sin ella la pantalla de comidas muestra igual qué servirle a cada perro y solo esconde los botones de marcar; lo que sí falla es exportar el respaldo desde `/admin/datos`, que recorre todas las tablas | **Sin correr** (16-12-2026). Se confirma desde afuera con `GET /rest/v1/registros_de_comidas?select=fraccion&limit=1`: `401` es que existe, `404` que no. Con esta serían **las 22** |
 | `20261105120000_traslado_y_paseos` | `servicios.con_regreso`, `servicios.cantidad` y `reservas_hotel.paseos_cortos_contratados`: el traslado de ida y vuelta, los paseos sueltos por cantidad y el paseo de 15 min del hotel. **No está acoplada**: sin ella, agendar un traslado con regreso, un pack de paseos o una reserva con paseo de 15 min falla al guardar (columna que no existe), pero todo lo demás sigue igual, así que se puede correr después de publicar | Corrida el 5-11-2026, verificada desde afuera: las tres columnas dan `401` |
 
 La regla de acá en adelante:
@@ -2995,6 +3038,14 @@ Cierra E3 de la lista del 11-11. De paso, las tres pestañas de Hoy ("Por
 llegar", "Adentro", "Se fueron") se salían 3 px en un teléfono de 320 de
 ancho y se les achicó el margen.
 
+**El 16-12, marcar si comió.** La dueña pidió poder marcar si cada perro
+comió, y si no, dejarlo pendiente como tarea o anotar la parte que comió.
+Hecho en `pruebas` y subido a la demo, **sin publicar**. Esta sí toca la
+base: **antes de publicar hay que correr
+`20261216130000_registros_de_comidas`** (paso 16 de "Lo que falta hacer
+afuera"). Ver "Marcar si comió". 1.322 tests y 169 comprobaciones de
+aislamiento en verde.
+
 #### Dónde quedamos (11-11-2026)
 
 El backlog completo del 11-11. **Quedó como historia** —el corte vigente
@@ -3136,8 +3187,8 @@ podría ir, no una decisión:
    sección 8). ¿Avisar cuándo toca mandar y a qué perros les falta el
    reporte de esa ventana?
 3. ~~**Comidas.**~~ — hecho el 16-12, cuando la dueña lo pidió: la
-   pantalla de comidas del cuidador (ver "Las comidas del día"). De solo
-   lectura; marcar lo servido quedó sin hacer.
+   pantalla de comidas del cuidador y marcar si comió (ver "Las comidas
+   del día").
 
 **Orden sugerido:** A1 y A2 primero (sin eso el portal no agenda); después
 C1 junto con A6 y A7 en una sola tanda.
@@ -3397,6 +3448,13 @@ Lo que una sesión no puede hacer sola. Se tacha acá cuando se hace.
     que existe, `404` que no. Después de publicar, en `/admin/tareas` se
     cargan las sugeridas y se ajustan los días y las horas a la casa.
 
+16. **Correr `20261216130000_registros_de_comidas` en el editor SQL,
+    ANTES de publicar el marcado de comidas.** Crea una tabla y no toca
+    nada de lo publicado, así que correrla antes no le hace nada a
+    producción. Se confirma desde afuera con
+    `GET /rest/v1/registros_de_comidas?select=fraccion&limit=1`: `401` es
+    que existe, `404` que no. **Sin correr** al 16-12-2026.
+
 **Decisiones de producto abiertas:**
 
 - ~~**La tienda nace pagada**~~ — igualada el 6-11-2026 con
@@ -3540,8 +3598,10 @@ tema tiene su explicación más arriba en este archivo.
   media hora entre las 19:00 y las 21:00; pasadas las 21:00, $5.000 para
   todos; sin gracia (ver "Jardín"). En `pruebas` y en la demo, sin publicar.
 - **Las comidas del día** (16-12): qué hay que servirle a cada perro que
-  está en la casa, comida por comida, desde una tarjeta de Hoy (ver "Las
-  comidas del día"). En `pruebas` y en la demo, sin publicar.
+  está en la casa, comida por comida, desde una tarjeta de Hoy, y marcar
+  si comió, si comió una parte o si queda pendiente como tarea (ver "Las
+  comidas del día"). En `pruebas` y en la demo, sin publicar; el marcado
+  necesita su migración.
 
 ## 6. Comandos
 

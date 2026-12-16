@@ -406,6 +406,53 @@ intento_como "$ADMIN" "y archiva sin borrar lo marcado" "f|1" \
    select activa, (select count(*) from registros_de_tareas_diarias)
      from tareas_diarias where id = '$TAREA';"
 
+# ── Lo que comió cada perro ──────────────────────────────────────────
+#
+# El equipo anota si comió, y cualquiera del equipo lo corrige: el que
+# quedó pendiente al almuerzo lo cierra el turno de la tarde. El dueño no
+# lo ve ni lo escribe.
+echo "▸ registros de comidas"
+PERRO_COME=$(sql "select id from perros order by nombre limit 1;" | tail -1)
+sql "insert into registros_de_comidas (id, perro_id, fecha, comida, resultado, autor_staff, autor_id)
+     values ('99999999-0000-0000-0000-00000000c001', '$PERRO_COME', current_date - 1, 'almuerzo', 'pendiente', 'Carla', '$STAFF')
+     on conflict (id) do nothing;" >/dev/null
+
+# Manda el id de Administración como autor: la base lo firma con el suyo.
+intento_como "$STAFF" "anota que comió, y la firma la base" "firmada por quien marcó" \
+  "insert into registros_de_comidas (perro_id, fecha, comida, resultado, autor_staff, autor_id)
+     values ('$PERRO_COME', current_date, 'almuerzo', 'comio', 'Carla', '$ADMIN');
+   select case when autor_id = '$STAFF' then 'firmada por quien marcó' else 'firma ajena' end
+     from registros_de_comidas where fecha = current_date;"
+
+intento_como "$STAFF" "cierra la que dejó pendiente otro turno, con la parte que comió" "comio_parte|0.5" \
+  "update registros_de_comidas set resultado = 'comio_parte', fraccion = 0.5 where fecha = current_date - 1;
+   select resultado, fraccion from registros_de_comidas where fecha = current_date - 1;"
+
+# Cada intento se deshace al terminar, así que el choque es contra la fila
+# sembrada: el almuerzo de ayer ya tiene su respuesta.
+intento_como "$STAFF" "un perro tiene una sola respuesta por comida" "duplicate key" \
+  "insert into registros_de_comidas (perro_id, fecha, comida, resultado, autor_staff)
+     values ('$PERRO_COME', current_date - 1, 'almuerzo', 'no_comio', 'Carla');"
+
+intento_como "$STAFF" "no inventa un resultado" "violates check constraint" \
+  "insert into registros_de_comidas (perro_id, fecha, comida, resultado, autor_staff)
+     values ('$PERRO_COME', current_date, 'cena', 'se_lo_comio_el_gato', 'Carla');"
+
+intento_como "$STAFF" "no borra lo marcado" "1" \
+  "delete from registros_de_comidas;
+   select count(*) from registros_de_comidas;"
+
+intento "el dueño no ve lo que comió nadie" "0" \
+  "select count(*) from registros_de_comidas;"
+
+intento "el dueño no anota comidas" "violates row-level security" \
+  "insert into registros_de_comidas (perro_id, fecha, comida, resultado, autor_staff)
+     values ('$PERRO_COME', current_date, 'desayuno', 'comio', 'Ana');"
+
+intento_como "$ADMIN" "Administración sí borra un registro" "0" \
+  "delete from registros_de_comidas where fecha = current_date - 1;
+   select count(*) from registros_de_comidas;"
+
 # ── Quién firma la marca ─────────────────────────────────────────────
 #
 # El equipo ya puede actualizar estas filas —marcar llegadas es su

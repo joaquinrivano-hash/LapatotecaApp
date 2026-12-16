@@ -33,6 +33,8 @@ import type {
   ID,
   InstanteISO,
   Perro,
+  RegistroDeComida,
+  ResultadoDeComida,
 } from "@/lib/types";
 
 /** En el orden en que se sirven. */
@@ -66,6 +68,8 @@ export interface Plato {
   notas?: string;
   /** El detalle de sus alergias, o que las tiene sin detalle. */
   alergias?: string;
+  /** Lo que el equipo marcó de este plato, si alguien lo marcó. */
+  registro?: RegistroDeComida;
 }
 
 export interface ComidaDelDia {
@@ -167,8 +171,14 @@ export function comidasDelDia(
   visitas: readonly VisitaDelDia[],
   perros: readonly Perro[],
   fecha: FechaISO,
+  registros: readonly RegistroDeComida[] = [],
 ): DiaDeComidas {
   const porId = new Map(perros.map((p) => [p.id, p]));
+  const marcado = new Map(
+    registros
+      .filter((r) => r.fecha === fecha)
+      .map((r) => [`${r.perroId}|${r.comida}`, r]),
+  );
   const conPerro = visitas.flatMap((visita) => {
     const perro = porId.get(visita.perroId);
     return perro ? [{ visita, perro }] : [];
@@ -191,6 +201,7 @@ export function comidasDelDia(
         queServir,
         notas: perro.alimentacion?.notas?.trim() || undefined,
         alergias: alergiasDe(perro),
+        registro: marcado.get(`${perro.id}|${comida}`),
       });
     }
 
@@ -252,4 +263,89 @@ export function comidaQueViene(
 /** Cuántos platos se sirven en el día, entre las tres comidas. */
 export function totalDePlatos(dia: DiaDeComidas): number {
   return dia.comidas.reduce((suma, c) => suma + c.platos.length, 0);
+}
+
+/* ── Lo que se marcó ───────────────────────────────────────────────── */
+
+/**
+ * Las partes del plato que se pueden anotar cuando no se lo comió entero.
+ *
+ * Son tres y no un número libre: con el plato en la mano nadie distingue
+ * un 40% de un 50%, y pedirlo sería pedir un dato inventado.
+ */
+export const FRACCIONES_DE_COMIDA: readonly number[] = [0.25, 0.5, 0.75];
+
+/**
+ * Lo que impide guardar una marca, o `null` si está bien.
+ *
+ * La fracción va solo con "comió una parte", y tiene que ser una de las
+ * que se ofrecen: sin eso, "comió una parte" sin decir cuánta no le sirve
+ * a quien lo lea después.
+ */
+export function revisarMarcaDeComida(
+  resultado: ResultadoDeComida,
+  fraccion: number | undefined,
+): string | null {
+  if (resultado !== "comio_parte") return null;
+  if (fraccion === undefined || !FRACCIONES_DE_COMIDA.includes(fraccion)) {
+    return "Elige cuánto comió: un cuarto, la mitad o tres cuartos.";
+  }
+  return null;
+}
+
+/** "Comió todo" · "Comió ½" · "No comió" · "Pendiente" */
+export function describirResultado(
+  registro: Pick<RegistroDeComida, "resultado" | "fraccion">,
+): string {
+  switch (registro.resultado) {
+    case "comio":
+      return "Comió todo";
+    case "comio_parte":
+      return registro.fraccion
+        ? `Comió ${formatearCantidad(registro.fraccion)}`
+        : "Comió una parte";
+    case "no_comio":
+      return "No comió";
+    case "pendiente":
+      return "Pendiente";
+  }
+}
+
+export interface ComidaPendiente {
+  comida: Comida;
+  hora: string;
+  plato: Plato;
+}
+
+/**
+ * Las comidas que quedaron pendientes: hay que volver a ofrecérselas.
+ *
+ * Son una tarea, y por eso salen también en la lista de tareas del día. En
+ * el orden de las comidas: lo del desayuno lleva más rato esperando que lo
+ * del almuerzo.
+ */
+export function comidasPendientes(dia: DiaDeComidas): ComidaPendiente[] {
+  return dia.comidas.flatMap(({ comida, hora, platos }) =>
+    platos
+      .filter((plato) => plato.registro?.resultado === "pendiente")
+      .map((plato) => ({ comida, hora, plato })),
+  );
+}
+
+export interface ResumenDeComidas {
+  /** Platos del día, entre las tres comidas. */
+  total: number;
+  /** Los que ya tienen respuesta: comió, una parte o no comió. */
+  resueltos: number;
+  /** Los que quedaron para volver a ofrecer. */
+  pendientes: number;
+}
+
+export function resumenDeComidas(dia: DiaDeComidas): ResumenDeComidas {
+  const platos = dia.comidas.flatMap((c) => c.platos);
+  const pendientes = platos.filter(
+    (p) => p.registro?.resultado === "pendiente",
+  ).length;
+  const marcados = platos.filter((p) => p.registro).length;
+  return { total: platos.length, resueltos: marcados - pendientes, pendientes };
 }

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Check, ClipboardList, Clock } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EstadoVacio } from "@/components/shared/estado-vacio";
+import { ComidasPendientes } from "@/components/staff/comidas-pendientes";
 import { useAccion, useConsulta } from "@/lib/hooks/use-consulta";
 import type { TareaDeHoy } from "@/lib/rules/tareas-diarias";
 import { hoyDelStaff } from "@/lib/servicios/asistencia";
@@ -99,6 +100,10 @@ export default function TareasDiarias() {
           </>
         )}
       </header>
+
+      {/* Lo que quedó pendiente al dar de comer es una tarea más, y va
+          arriba: un perro sin comer no espera a que se barra. */}
+      <ComidasPendientes hoy={hoy} />
 
       {tareas.length === 0 ? (
         <EstadoVacio

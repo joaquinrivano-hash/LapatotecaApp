@@ -53,6 +53,7 @@ const PARES: Record<string, string> = {
   Turno: "turnos",
   TareaDiaria: "tareas_diarias",
   RegistroDeTareaDiaria: "registros_de_tareas_diarias",
+  RegistroDeComida: "registros_de_comidas",
 };
 
 /**

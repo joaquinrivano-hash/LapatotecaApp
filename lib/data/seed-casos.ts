@@ -1669,6 +1669,9 @@ export function generarSeedDeCasos(hoy: FechaISO = hoyISO()): DatosPatoteca {
     turnos,
     tareasDiarias,
     registrosDeTareasDiarias: [],
+    // Sin nada marcado, igual que las tareas: qué comió cada uno depende de
+    // la hora en que se abra la demo.
+    registrosDeComidas: [],
     reservasHotel,
     estadiasJardin,
     planes,

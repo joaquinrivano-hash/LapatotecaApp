@@ -5,10 +5,12 @@ import { AlertTriangle, ChevronLeft, UtensilsCrossed } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EstadoVacio } from "@/components/shared/estado-vacio";
 import { PerroAvatar } from "@/components/shared/perro-avatar";
+import { MarcarComida } from "@/components/staff/marcar-comida";
 import { useConsulta } from "@/lib/hooks/use-consulta";
 import {
   NOMBRE_DE_COMIDA,
   comidaQueViene,
+  resumenDeComidas,
   totalDePlatos,
   type ComidaDelDia,
   type Plato,
@@ -18,7 +20,7 @@ import { hoyDelStaff } from "@/lib/servicios/asistencia";
 import { cargarComidasDelDia } from "@/lib/servicios/comidas";
 import { cn } from "@/lib/utils";
 import { formatearHora } from "@/lib/utils/fecha";
-import type { Perro } from "@/lib/types";
+import type { Comida, FechaISO, Perro } from "@/lib/types";
 
 /**
  * Las comidas del día: qué hay que servirle a cada perro, comida por comida.
@@ -31,8 +33,11 @@ import type { Perro } from "@/lib/types";
  * "½ taza en desayuno y 1 taza en cena". Las alergias van en la misma
  * fila, porque es donde se va a mirar con la comida en la mano.
  *
- * Es de solo lectura: lo que come cada perro lo anota su dueño en la ficha
- * y lo corrige Administración.
+ * Lo que come cada perro lo anota su dueño en la ficha y lo corrige
+ * Administración. Lo que se marca acá es otra cosa: si se lo comió, si
+ * comió una parte, o si queda pendiente para volver a ofrecérsela
+ * (`MarcarComida`). El orden de la lista no cambia al marcar: una fila que
+ * salta de lugar justo cuando se toca hace marcar la de al lado.
  */
 export default function Comidas() {
   const hoy = hoyDelStaff();
@@ -54,6 +59,7 @@ export default function Comidas() {
   // Se decide en el render, con la hora de ahora: quien deja la pantalla
   // abierta toda la mañana tiene que ver marcada la comida que viene.
   const viene = comidaQueViene(datos, new Date().toISOString());
+  const resumen = resumenDeComidas(datos);
   const nadaQueMostrar =
     totalDePlatos(datos) === 0 &&
     datos.porPreguntar.length === 0 &&
@@ -73,6 +79,22 @@ export default function Comidas() {
           Lo que le toca a cada perro que está en la casa a esa hora, según su
           ficha.
         </p>
+        {datos.sePuedeMarcar && resumen.total > 0 && (
+          <p className="text-sm">
+            <strong className="tabular-nums">
+              {resumen.resueltos} de {resumen.total}
+            </strong>{" "}
+            <span className="text-muted-foreground">anotadas</span>
+            {resumen.pendientes > 0 && (
+              <span className="text-warning font-semibold">
+                {" · "}
+                {resumen.pendientes === 1
+                  ? "1 pendiente"
+                  : `${resumen.pendientes} pendientes`}
+              </span>
+            )}
+          </p>
+        )}
       </header>
 
       {nadaQueMostrar ? (
@@ -88,6 +110,8 @@ export default function Comidas() {
               key={comida.comida}
               comida={comida}
               esLaQueViene={viene?.comida === comida.comida}
+              fecha={hoy}
+              sePuedeMarcar={datos.sePuedeMarcar}
             />
           ))}
 
@@ -135,9 +159,13 @@ export default function Comidas() {
 function SeccionDeComida({
   comida,
   esLaQueViene,
+  fecha,
+  sePuedeMarcar,
 }: {
   comida: ComidaDelDia;
   esLaQueViene: boolean;
+  fecha: FechaISO;
+  sePuedeMarcar: boolean;
 }) {
   const cuantos = comida.platos.length;
 
@@ -171,7 +199,13 @@ function SeccionDeComida({
       ) : (
         <ul className="space-y-2">
           {comida.platos.map((plato) => (
-            <FilaDePlato key={plato.perro.id} plato={plato} />
+            <FilaDePlato
+              key={plato.perro.id}
+              plato={plato}
+              comida={comida.comida}
+              fecha={fecha}
+              sePuedeMarcar={sePuedeMarcar}
+            />
           ))}
         </ul>
       )}
@@ -179,7 +213,17 @@ function SeccionDeComida({
   );
 }
 
-function FilaDePlato({ plato }: { plato: Plato }) {
+function FilaDePlato({
+  plato,
+  comida,
+  fecha,
+  sePuedeMarcar,
+}: {
+  plato: Plato;
+  comida: Comida;
+  fecha: FechaISO;
+  sePuedeMarcar: boolean;
+}) {
   return (
     <FilaDePerro perro={plato.perro} visita={plato.visita}>
       <p className="text-base leading-snug font-semibold text-pretty">
@@ -195,6 +239,11 @@ function FilaDePlato({ plato }: { plato: Plato }) {
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>Alergias: {plato.alergias}</span>
         </p>
+      )}
+      {/* Al que todavía no llega no se le puede dar de comer: se marca
+          cuando esté en la casa. */}
+      {sePuedeMarcar && plato.visita.situacion !== "por_llegar" && (
+        <MarcarComida plato={plato} comida={comida} fecha={fecha} />
       )}
     </FilaDePerro>
   );

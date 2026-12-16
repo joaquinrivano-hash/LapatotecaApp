@@ -38,6 +38,7 @@ import type {
   Suscripcion,
   TipoPlan,
   Turno,
+  RegistroDeComida,
   RegistroDeTareaDiaria,
   TareaDiaria,
 } from "@/lib/types";
@@ -153,6 +154,11 @@ export type TareaDiariaRepo = ColeccionRepo<TareaDiaria>;
 export interface RegistroDeTareaDiariaRepo
   extends ColeccionRepo<RegistroDeTareaDiaria> {
   porFecha(fecha: FechaISO): Promise<RegistroDeTareaDiaria[]>;
+}
+
+/** Lo que el equipo fue marcando de las comidas: comió, una parte, pendiente. */
+export interface RegistroDeComidaRepo extends ColeccionRepo<RegistroDeComida> {
+  porFecha(fecha: FechaISO): Promise<RegistroDeComida[]>;
 }
 
 /** Utilidades que solo existen porque esto es un prototipo con datos mock. */
@@ -424,6 +430,7 @@ export interface RepositorioPatoteca {
   turnos: TurnoRepo;
   tareasDiarias: TareaDiariaRepo;
   registrosDeTareasDiarias: RegistroDeTareaDiariaRepo;
+  registrosDeComidas: RegistroDeComidaRepo;
   notificaciones: NotificacionRepo;
   agenda: AgendaRepo;
   configuracion: ConfiguracionRepo;

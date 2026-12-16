@@ -8,16 +8,29 @@
 
 import {
   comidasDelDia,
+  revisarMarcaDeComida,
   type DiaDeComidas,
   type VisitaDelDia,
 } from "@/lib/rules/comidas";
 import type { RepositorioPatoteca } from "@/lib/repo/tipos";
 import type {
+  Comida,
   EstadiaJardin,
   FechaISO,
+  ID,
   InstanteISO,
+  RegistroDeComida,
   ReservaHotel,
+  ResultadoDeComida,
 } from "@/lib/types";
+
+/** Una marca que no se puede guardar. El mensaje va tal cual a la pantalla. */
+export class ComidaRechazada extends Error {
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = "ComidaRechazada";
+  }
+}
 
 /** El más tarde de los dos. */
 const elMayor = (a: InstanteISO, b: InstanteISO) => (a > b ? a : b);
@@ -102,17 +115,94 @@ export function visitasDelDia(
   return visitas;
 }
 
+export interface ComidasDelDia extends DiaDeComidas {
+  /**
+   * Si lo marcado se pudo leer. En la nube, mientras no corra la migración
+   * de `registros_de_comidas`, no: la lista de qué servir se muestra igual
+   * y solo se esconde el marcar. Qué darle de comer a un perro no puede
+   * depender de una tabla que sirve para anotar si se lo comió.
+   */
+  sePuedeMarcar: boolean;
+}
+
 /** Todo lo que necesita la pantalla de comidas, en una sola pasada. */
 export async function cargarComidasDelDia(
   repo: RepositorioPatoteca,
   fecha: FechaISO,
   ahora: InstanteISO = new Date().toISOString(),
-): Promise<DiaDeComidas> {
-  const [estadias, reservas, perros] = await Promise.all([
+): Promise<ComidasDelDia> {
+  const [estadias, reservas, perros, registros] = await Promise.all([
     repo.estadiasJardin.porFecha(fecha),
     repo.reservasHotel.enRango(fecha, fecha),
     repo.perros.listar(),
+    repo.registrosDeComidas.porFecha(fecha).catch(() => null),
   ]);
 
-  return comidasDelDia(visitasDelDia(estadias, reservas, ahora), perros, fecha);
+  return {
+    ...comidasDelDia(
+      visitasDelDia(estadias, reservas, ahora),
+      perros,
+      fecha,
+      registros ?? [],
+    ),
+    sePuedeMarcar: registros !== null,
+  };
+}
+
+export interface MarcaDeComida {
+  perroId: ID;
+  fecha: FechaISO;
+  comida: Comida;
+  resultado: ResultadoDeComida;
+  /** Solo con "comió una parte": cuánto del plato. */
+  fraccion?: number;
+  /** El nombre con que firma. */
+  autorStaff: string;
+  autorId?: ID;
+}
+
+/**
+ * Anota cómo le fue a un perro con una comida.
+ *
+ * Hay un registro por perro, día y comida, así que marcar de nuevo
+ * **corrige** el que había: el que quedó pendiente al almuerzo y comió a
+ * las tres pasa a "comió" en el mismo registro, firmado por quien lo cerró.
+ * La fracción se borra cuando el resultado deja de ser "una parte": un
+ * "comió todo" con un ½ pegado de antes se contradice solo.
+ */
+export async function marcarComida(
+  repo: RepositorioPatoteca,
+  marca: MarcaDeComida,
+  ahora: InstanteISO = new Date().toISOString(),
+): Promise<RegistroDeComida> {
+  const problema = revisarMarcaDeComida(marca.resultado, marca.fraccion);
+  if (problema) throw new ComidaRechazada(problema);
+
+  const fraccion =
+    marca.resultado === "comio_parte" ? marca.fraccion : undefined;
+  const delDia = await repo.registrosDeComidas.porFecha(marca.fecha);
+  const anterior = delDia.find(
+    (r) => r.perroId === marca.perroId && r.comida === marca.comida,
+  );
+
+  if (anterior) {
+    return repo.registrosDeComidas.actualizar(anterior.id, {
+      resultado: marca.resultado,
+      fraccion,
+      autorStaff: marca.autorStaff,
+      autorId: marca.autorId,
+      marcadoEn: ahora,
+    });
+  }
+
+  return repo.registrosDeComidas.crear({
+    perroId: marca.perroId,
+    fecha: marca.fecha,
+    comida: marca.comida,
+    resultado: marca.resultado,
+    fraccion,
+    autorStaff: marca.autorStaff,
+    autorId: marca.autorId,
+    marcadoEn: ahora,
+  });
 }

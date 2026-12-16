@@ -74,6 +74,7 @@ Cliente,
   TipoIncidente,
   Turno,
   Vacuna,
+  RegistroDeComida,
   RegistroDeTareaDiaria,
   TareaDiaria,
 } from "@/lib/types";
@@ -121,6 +122,7 @@ export interface DatosPatoteca {
    */
   tareasDiarias: TareaDiaria[];
   registrosDeTareasDiarias: RegistroDeTareaDiaria[];
+  registrosDeComidas: RegistroDeComida[];
   /** Lo que Administración exige en una ficha nueva. */
   configuracion: Configuracion;
 }
@@ -1006,6 +1008,7 @@ export function generarSeed(
     turnos: [],
     tareasDiarias: [],
     registrosDeTareasDiarias: [],
+    registrosDeComidas: [],
     reservasHotel,
     estadiasJardin,
     planes,

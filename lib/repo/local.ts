@@ -43,6 +43,7 @@ import type {
   SistemaRepo,
   SuscripcionRepo,
   TurnoRepo,
+  RegistroDeComidaRepo,
   RegistroDeTareaDiariaRepo,
   TareaDiariaRepo,
 } from "@/lib/repo/tipos";
@@ -66,6 +67,7 @@ import type {
   ServicioAgendado,
   Suscripcion,
   Turno,
+  RegistroDeComida,
   RegistroDeTareaDiaria,
   TareaDiaria,
 } from "@/lib/types";
@@ -449,6 +451,15 @@ class RegistrosDeTareasDiariasLocal
   }
 }
 
+class RegistrosDeComidasLocal
+  extends ColeccionLocal<RegistroDeComida>
+  implements RegistroDeComidaRepo
+{
+  porFecha(fecha: FechaISO) {
+    return this.filtrar((r) => r.fecha === fecha);
+  }
+}
+
 function normalizarDatos(datos: DatosPatoteca): DatosPatoteca {
   const vacias: (keyof DatosPatoteca)[] = [
     "clientes",
@@ -469,6 +480,7 @@ function normalizarDatos(datos: DatosPatoteca): DatosPatoteca {
     "turnos",
     "tareasDiarias",
     "registrosDeTareasDiarias",
+    "registrosDeComidas",
   ];
 
   for (const clave of vacias) {
@@ -776,6 +788,11 @@ export function crearRepositorioLocal(
       ctx,
       "regtarea",
       (d) => d.registrosDeTareasDiarias ?? [],
+    ),
+    registrosDeComidas: new RegistrosDeComidasLocal(
+      ctx,
+      "regcomida",
+      (d) => d.registrosDeComidas ?? [],
     ),
     notificaciones: new NotificacionesLocal(ctx, "avi", (d) => d.notificaciones),
     agenda: crearAgendaLocal({

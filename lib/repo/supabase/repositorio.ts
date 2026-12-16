@@ -55,6 +55,7 @@ import type {
   SistemaRepo,
   SuscripcionRepo,
   TurnoRepo,
+  RegistroDeComidaRepo,
   RegistroDeTareaDiariaRepo,
   TareaDiariaRepo,
 } from "@/lib/repo/tipos";
@@ -80,6 +81,7 @@ import type {
   ServicioAgendado,
   Suscripcion,
   Turno,
+  RegistroDeComida,
   RegistroDeTareaDiaria,
   TareaDiaria,
 } from "@/lib/types";
@@ -605,6 +607,16 @@ class RegistrosDeTareasDiariasSupabase
   }
 }
 
+class RegistrosDeComidasSupabase
+  extends ColeccionSupabase<RegistroDeComida>
+  implements RegistroDeComidaRepo
+{
+  /** `fecha` es `date`: el filtro es exacto, igual que en los turnos. */
+  porFecha(fecha: FechaISO) {
+    return this.porColumna("fecha", fecha);
+  }
+}
+
 class NotificacionesSupabase
   extends ColeccionSupabase<Notificacion>
   implements NotificacionRepo
@@ -993,6 +1005,7 @@ const TABLAS_DEL_DOMINIO = [
   ["turnos", "turnos"],
   ["tareasDiarias", "tareas_diarias"],
   ["registrosDeTareasDiarias", "registros_de_tareas_diarias"],
+  ["registrosDeComidas", "registros_de_comidas"],
 ] as const;
 
 function sistemaDe(
@@ -1103,6 +1116,11 @@ export function crearRepositorioSupabase(
     registrosDeTareasDiarias: new RegistrosDeTareasDiariasSupabase(
       cliente,
       "registros_de_tareas_diarias",
+      "marcado_en",
+    ),
+    registrosDeComidas: new RegistrosDeComidasSupabase(
+      cliente,
+      "registros_de_comidas",
       "marcado_en",
     ),
     notificaciones: new NotificacionesSupabase(

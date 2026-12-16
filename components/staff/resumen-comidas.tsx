@@ -6,6 +6,7 @@ import { useConsulta } from "@/lib/hooks/use-consulta";
 import {
   NOMBRE_DE_COMIDA,
   comidaQueViene,
+  resumenDeComidas,
   totalDePlatos,
 } from "@/lib/rules/comidas";
 import { cargarComidasDelDia } from "@/lib/servicios/comidas";
@@ -35,6 +36,7 @@ export function ResumenComidas({ hoy }: { hoy: FechaISO }) {
   if (platos === 0 && porPreguntar === 0) return null;
 
   const viene = comidaQueViene(datos, new Date().toISOString());
+  const { pendientes } = resumenDeComidas(datos);
 
   return (
     <Link
@@ -57,6 +59,13 @@ export function ResumenComidas({ hoy }: { hoy: FechaISO }) {
               ? "Ya no quedan comidas por hoy"
               : "Mira qué come cada uno"}
         </span>
+        {pendientes > 0 && (
+          <span className="text-warning block text-xs font-semibold">
+            {pendientes === 1
+              ? "1 comida pendiente: hay que volver a ofrecerla"
+              : `${pendientes} comidas pendientes: hay que volver a ofrecerlas`}
+          </span>
+        )}
         {porPreguntar > 0 && (
           <span className="text-warning block text-xs font-semibold">
             {porPreguntar === 1

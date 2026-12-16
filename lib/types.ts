@@ -824,3 +824,36 @@ export interface RegistroDeTareaDiaria {
   autorId?: ID;
   marcadoEn: InstanteISO;
 }
+
+/**
+ * Cómo le fue a un perro con una comida.
+ *
+ * - `comio`: se comió todo.
+ * - `comio_parte`: comió solo una parte; cuánto va en `fraccion`.
+ * - `no_comio`: no comió nada, y ya no se le va a ofrecer de nuevo.
+ * - `pendiente`: no comió todavía y **queda como tarea**: hay que volver a
+ *   ofrecérsela. Es lo que se elige en vez de dar la comida por perdida.
+ */
+export type ResultadoDeComida = "comio" | "comio_parte" | "no_comio" | "pendiente";
+
+/**
+ * Lo que alguien del equipo marcó de la comida de un perro, un día.
+ *
+ * Hay uno por perro, día y comida. Cambiar de opinión lo actualiza: el
+ * que quedó pendiente al almuerzo y comió a las tres pasa a `comio` en el
+ * mismo registro, con quién lo marcó por última vez.
+ */
+export interface RegistroDeComida {
+  id: ID;
+  perroId: ID;
+  fecha: FechaISO;
+  comida: Comida;
+  resultado: ResultadoDeComida;
+  /** Solo con `comio_parte`: cuánto comió del plato, entre 0 y 1. */
+  fraccion?: number;
+  /** El nombre con que firma, igual que en reportes e incidentes. */
+  autorStaff: string;
+  /** La cuenta. En la nube la pone la base. */
+  autorId?: ID;
+  marcadoEn: InstanteISO;
+}

@@ -2,12 +2,22 @@ import { describe, expect, it } from "vitest";
 import {
   comidaQueViene,
   comidasDelDia,
+  comidasPendientes,
   describirPlato,
+  describirResultado,
+  resumenDeComidas,
+  revisarMarcaDeComida,
   totalDePlatos,
   type VisitaDelDia,
 } from "@/lib/rules/comidas";
 import { instanteEnHora } from "@/lib/utils/fecha";
-import type { Alimentacion, Perro } from "@/lib/types";
+import type {
+  Alimentacion,
+  Comida,
+  Perro,
+  RegistroDeComida,
+  ResultadoDeComida,
+} from "@/lib/types";
 
 const DIA = "2026-06-15";
 const en = (hora: string, dia = DIA) => instanteEnHora(dia, hora);
@@ -266,5 +276,85 @@ describe("comidaQueViene", () => {
 
   it("pasada la cena ya no viene ninguna", () => {
     expect(comidaQueViene(dia, en("21:00"))).toBeNull();
+  });
+});
+
+describe("lo que se marcó de cada comida", () => {
+  const rocco = perro("Rocco", { alimentacion: DOS_RACIONES });
+  const maia = perro("Maia", {
+    alimentacion: { marca: "Hill's", unidad: "g", raciones: [{ cantidad: 120, comidas: ["almuerzo"] }] },
+  });
+  const visitas = [visita(rocco, "07:00", "20:00"), visita(maia, "09:00", "18:00")];
+
+  function registro(
+    quien: Perro,
+    comida: Comida,
+    resultado: ResultadoDeComida,
+    extra: Partial<RegistroDeComida> = {},
+  ): RegistroDeComida {
+    return {
+      id: `reg-${quien.id}-${comida}`,
+      perroId: quien.id,
+      fecha: DIA,
+      comida,
+      resultado,
+      autorStaff: "Cata",
+      marcadoEn: en("13:10"),
+      ...extra,
+    };
+  }
+
+  it("cada plato trae su marca, y el que nadie marcó no trae nada", () => {
+    const dia = comidasDelDia(visitas, [rocco, maia], DIA, [
+      registro(rocco, "desayuno", "comio"),
+    ]);
+    expect(dia.comidas[0].platos[0].registro?.resultado).toBe("comio");
+    expect(dia.comidas[1].platos[0].registro).toBeUndefined();
+    expect(dia.comidas[2].platos[0].registro).toBeUndefined();
+  });
+
+  it("una marca de otro día no se le pega al plato de hoy", () => {
+    const dia = comidasDelDia(visitas, [rocco, maia], DIA, [
+      registro(rocco, "desayuno", "comio", { fecha: "2026-06-14" }),
+    ]);
+    expect(dia.comidas[0].platos[0].registro).toBeUndefined();
+  });
+
+  it("lo que quedó pendiente es una tarea, en el orden de las comidas", () => {
+    const dia = comidasDelDia(visitas, [rocco, maia], DIA, [
+      registro(rocco, "cena", "pendiente"),
+      registro(maia, "almuerzo", "pendiente"),
+      registro(rocco, "desayuno", "comio"),
+    ]);
+    expect(comidasPendientes(dia).map((p) => [p.comida, p.plato.perro.nombre])).toEqual([
+      ["almuerzo", "Maia"],
+      ["cena", "Rocco"],
+    ]);
+  });
+
+  it("el resumen separa lo resuelto de lo que hay que volver a ofrecer", () => {
+    const dia = comidasDelDia(visitas, [rocco, maia], DIA, [
+      registro(rocco, "desayuno", "comio_parte", { fraccion: 0.5 }),
+      registro(maia, "almuerzo", "pendiente"),
+    ]);
+    expect(resumenDeComidas(dia)).toEqual({ total: 3, resueltos: 1, pendientes: 1 });
+  });
+
+  it("dice el resultado en palabras, con la parte que comió", () => {
+    expect(describirResultado({ resultado: "comio" })).toBe("Comió todo");
+    expect(describirResultado({ resultado: "comio_parte", fraccion: 0.25 })).toBe("Comió ¼");
+    expect(describirResultado({ resultado: "comio_parte", fraccion: 0.5 })).toBe("Comió ½");
+    expect(describirResultado({ resultado: "comio_parte", fraccion: 0.75 })).toBe("Comió ¾");
+    expect(describirResultado({ resultado: "no_comio" })).toBe("No comió");
+    expect(describirResultado({ resultado: "pendiente" })).toBe("Pendiente");
+  });
+
+  it("'comió una parte' pide decir cuánta, y de las que se ofrecen", () => {
+    expect(revisarMarcaDeComida("comio_parte", undefined)).toMatch(/cuánto comió/);
+    expect(revisarMarcaDeComida("comio_parte", 0.4)).toMatch(/cuánto comió/);
+    expect(revisarMarcaDeComida("comio_parte", 0.5)).toBeNull();
+    // Los demás resultados no llevan parte que revisar.
+    expect(revisarMarcaDeComida("comio", undefined)).toBeNull();
+    expect(revisarMarcaDeComida("pendiente", undefined)).toBeNull();
   });
 });
