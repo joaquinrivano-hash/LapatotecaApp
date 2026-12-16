@@ -6,6 +6,7 @@ import { CLAVE_ALMACEN, crearRepositorioLocal } from "@/lib/repo/local";
 import type { RepositorioPatoteca } from "@/lib/repo/tipos";
 import {
   aprobarSinDiaDePrueba,
+  diaDePruebaParaElDueno,
   diasDePruebaPorEvaluar,
   diasDePruebaQueVienen,
   esperandoSuPrimeraReserva,
@@ -68,6 +69,80 @@ function montar(datos: Partial<DatosPatoteca> = {}) {
   } as unknown as DatosPatoteca);
   repo = crearRepositorioLocal({ almacen });
 }
+
+describe("diaDePruebaParaElDueno", () => {
+  // HOY es jueves 22 de octubre.
+  const agendado = (fecha: string) =>
+    perro({ diaDePrueba: { estado: "agendado", fecha } });
+
+  it("antes de la visita, el día, la hora y la invitación", () => {
+    const texto = diaDePruebaParaElDueno(
+      agendado("2026-10-24"),
+      estadia("2026-10-24", { estado: "esperada" }),
+      HOY,
+    );
+    expect(texto).toBe(
+      "Día de prueba el próximo sábado 24 de octubre a las 09:00. ¡Te esperamos!",
+    );
+  });
+
+  it("el mismo día, mientras no llega, sigue esperándolo", () => {
+    const texto = diaDePruebaParaElDueno(
+      agendado(HOY),
+      estadia(HOY, { estado: "esperada" }),
+      HOY,
+    );
+    expect(texto).toMatch(/^Día de prueba hoy .* ¡Te esperamos!$/);
+  });
+
+  it("con el perro en la casa, dice que está acá", () => {
+    const texto = diaDePruebaParaElDueno(
+      agendado(HOY),
+      estadia(HOY, { estado: "presente", inicioReal: instanteEnHora(HOY, "09:10") }),
+      HOY,
+    );
+    expect(texto).toBe("Trufa está con nosotros en su día de prueba.");
+  });
+
+  it("con la salida marcada, ya no lo invita a venir", () => {
+    const texto = diaDePruebaParaElDueno(agendado(HOY), estadia(HOY), HOY);
+    expect(texto).toBe(
+      "Su día de prueba fue hoy. Te contamos cómo le fue apenas lo revisemos.",
+    );
+  });
+
+  it("un día que ya pasó dice que fue, aunque nadie haya marcado nada", () => {
+    for (const estado of ["finalizada", "esperada", "presente"] as const) {
+      const texto = diaDePruebaParaElDueno(
+        agendado("2026-10-20"),
+        estadia("2026-10-20", { estado }),
+        HOY,
+      );
+      expect(texto).toBe(
+        "Su día de prueba fue el martes 20 de octubre. Te contamos cómo le fue apenas lo revisemos.",
+      );
+    }
+  });
+
+  it("el día lo dice la jornada, no la ficha", () => {
+    // Lo reprogramaron y la ficha quedó con la fecha vieja.
+    const texto = diaDePruebaParaElDueno(
+      agendado("2026-10-20"),
+      estadia("2026-10-27", { estado: "esperada" }),
+      HOY,
+    );
+    expect(texto).toMatch(/^Día de prueba el próximo martes 27 de octubre/);
+  });
+
+  it("sin día de prueba agendado no dice nada", () => {
+    expect(
+      diaDePruebaParaElDueno(perro({ diaDePrueba: { estado: "aprobado" } }), null, HOY),
+    ).toBeNull();
+    expect(
+      diaDePruebaParaElDueno(perro({ diaDePrueba: { estado: "pendiente" } }), null, HOY),
+    ).toBeNull();
+  });
+});
 
 describe("diasDePruebaPorEvaluar", () => {
   it("trae el que ya pasó y sigue agendado", async () => {

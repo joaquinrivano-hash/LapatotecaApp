@@ -17,7 +17,7 @@
 
 import type { RepositorioPatoteca } from "@/lib/repo/tipos";
 import { perdonarCobrosDelDiaDePrueba } from "@/lib/rules/dia-de-prueba";
-import { fechaISO } from "@/lib/utils/fecha";
+import { describirDia, fechaISO, formatearHora } from "@/lib/utils/fecha";
 import type {
   Cliente,
   EstadiaJardin,
@@ -96,6 +96,47 @@ export function situacionDelDiaDePrueba(
   if (estadia.fecha === hoy) return null;
   if (estadia.estado === "presente") return "sin_salida";
   return "sin_marcar";
+}
+
+/**
+ * Lo que lee el dueño en Mi cuenta mientras su perro espera el veredicto.
+ *
+ * Decía "¡Te esperamos!" de punta a punta, también después de la visita: el
+ * dueño ya había venido y la pantalla seguía invitándolo a un día que pasó.
+ * Son tres momentos y cada uno se dice distinto:
+ *
+ * - **Antes**: el día, la hora y la invitación.
+ * - **Durante**: que está acá. Es lo que quiere saber quien lo dejó en la
+ *   puerta en la mañana.
+ * - **Después**: que ya fue y que le contamos. No dice "vino", porque si
+ *   nadie marcó la llegada la app no lo sabe; lo que sí sabe es que el día
+ *   pasó y que la decisión la tiene la casa.
+ *
+ * "Después" es lo mismo que la cola del veredicto (`situacionDelDiaDePrueba`):
+ * lo que Administración ya puede decidir es lo que el dueño ya hizo.
+ * Devuelve `null` si el perro no está esperando un día de prueba.
+ */
+export function diaDePruebaParaElDueno(
+  perro: Perro,
+  estadia: EstadiaJardin | null,
+  hoy: FechaISO,
+): string | null {
+  if (perro.diaDePrueba.estado !== "agendado") return null;
+
+  if (estadia?.estado === "presente" && estadia.fecha === hoy) {
+    return `${perro.nombre} está con nosotros en su día de prueba.`;
+  }
+
+  if (estadia && situacionDelDiaDePrueba(estadia, hoy)) {
+    const cuando =
+      estadia.fecha === hoy ? "hoy" : describirDia(estadia.fecha, hoy);
+    return `Su día de prueba fue ${cuando}. Te contamos cómo le fue apenas lo revisemos.`;
+  }
+
+  const fecha = estadia?.fecha ?? perro.diaDePrueba.fecha;
+  if (!fecha) return "Día de prueba agendado. ¡Te esperamos!";
+  const hora = estadia ? ` a las ${formatearHora(estadia.inicioProgramado)}` : "";
+  return `Día de prueba ${describirDia(fecha, hoy)}${hora}. ¡Te esperamos!`;
 }
 
 /**

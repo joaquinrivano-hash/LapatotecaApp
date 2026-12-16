@@ -45,6 +45,10 @@ import {
   ReservaRechazada,
 } from "@/lib/servicios/reservas";
 import { alertasDePerro } from "@/lib/servicios/clientes";
+import {
+  diaDePruebaParaElDueno,
+  diaDePruebaVigente,
+} from "@/lib/servicios/evaluacion";
 import { hoyDelStaff } from "@/lib/servicios/asistencia";
 import { useSesion } from "@/lib/store/sesion";
 import { cn } from "@/lib/utils";
@@ -206,21 +210,19 @@ export default function MiCuenta() {
 
       <section className="space-y-2">
         {perros.map((perro) => {
-          const prueba = (datos?.estadias ?? []).find(
-            (e) =>
-              e.perroId === perro.id &&
-              e.origen === "dia_de_prueba" &&
-              e.fecha === perro.diaDePrueba.fecha &&
-              e.estado !== "cancelada",
+          // La jornada que vale es la última que no se canceló, la misma que
+          // mira la cola del veredicto: si lo reprogramaron, es la nueva.
+          const prueba = diaDePruebaVigente(
+            (datos?.estadias ?? []).filter((e) => e.perroId === perro.id),
           );
           // El día de prueba agendado es una buena noticia para el dueño, no
           // un problema: va aparte de las alertas, sin triángulo ni amarillo.
-          const todas = alertasDePerro(perro, hoy, prueba?.inicioProgramado);
-          const agendado =
-            perro.diaDePrueba.estado === "agendado"
-              ? todas.find((a) => a.tipo === "sin_dia_de_prueba")
-              : undefined;
-          const alertas = todas.filter((a) => a !== agendado);
+          // Y cambia con el día: antes lo invita, durante dice que está acá
+          // y después, que le contamos.
+          const agendado = diaDePruebaParaElDueno(perro, prueba, hoy);
+          const alertas = alertasDePerro(perro, hoy).filter(
+            (a) => !(agendado && a.tipo === "sin_dia_de_prueba"),
+          );
           const bloquea = alertas.some((a) => a.bloquea);
           return (
             <Card key={perro.id}>
@@ -246,7 +248,7 @@ export default function MiCuenta() {
                   </p>
                   {agendado && (
                     <p className="text-success mt-1 text-sm font-semibold text-pretty">
-                      {agendado.mensaje} ¡Te esperamos!
+                      {agendado}
                     </p>
                   )}
                   {alertas.length > 0 && (
