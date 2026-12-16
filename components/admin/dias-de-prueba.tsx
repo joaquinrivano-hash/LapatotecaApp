@@ -421,7 +421,7 @@ function Fila({ entrada }: { entrada: DiaDePruebaPorEvaluar }) {
             id={idObservacion}
             value={motivo}
             onChange={(e) => setMotivo(e.target.value)}
-            placeholder="Ej: le costó la primera hora, después jugó bien"
+            placeholder="Ej: le costó al principio, después jugó"
           />
           <div className="flex gap-2">
             <Button
