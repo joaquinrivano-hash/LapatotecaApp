@@ -2932,8 +2932,10 @@ historial pero su contenido ya entró; estas tres no:
 ramas apareció que la regla publicada ($1.000 por hora, 15 minutos de
 gracia) no era la última que la dueña había pedido; le pregunté cuál
 valía y eligió la del 11-11. Hecho en `pruebas`, **sin publicar**: falta
-su permiso. No toca la base. Tres cosas que tiene que saber quien lo
-publique:
+su permiso. Pidió solo la demo, así que `prueba/demo` quedó igual a
+`pruebas` y **va adelante de `main`**: empujar `main` encima se rechaza
+hasta que `main` traiga esto. No toca la base. Tres cosas que tiene que
+saber quien lo publique:
 
 - **Lo que ya se decidió no cambia**: un retiro tarde cobrado o perdonado
   queda como está. Lo que sigue sin decidir se recalcula con la regla
