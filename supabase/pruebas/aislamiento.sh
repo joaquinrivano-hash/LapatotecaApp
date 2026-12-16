@@ -343,6 +343,69 @@ intento_como "$ADMIN" "y sí corrige el horario" "09:00" \
   "update turnos set desde = '09:00' where perfil_id = '$STAFF';
    select desde from turnos where perfil_id = '$STAFF' limit 1;"
 
+# ── Las tareas diarias ───────────────────────────────────────────────
+#
+# Qué se hace y cuándo lo decide Administración; el equipo lo ve y lo
+# marca. Si el turno pudiera editar la lista, una tarea sin hacer se
+# arreglaría borrándola.
+echo "▸ tareas diarias"
+TAREA=99999999-0000-0000-0000-00000000a001
+sql "insert into tareas_diarias (id, titulo, dias_de_la_semana, horas_recomendadas)
+     values ('$TAREA', 'Lavar el patio', '{0,1,2,3,4,5,6}', '{10:30}')
+     on conflict (id) do nothing;
+     insert into registros_de_tareas_diarias (id, tarea_id, fecha, hora, estado, autor_staff, autor_id)
+     values ('99999999-0000-0000-0000-00000000a002', '$TAREA', current_date - 1, '10:30', 'hecha', 'Carla', '$STAFF')
+     on conflict (id) do nothing;" >/dev/null
+
+intento_como "$STAFF" "ve las tareas del día" "Lavar el patio" \
+  "select titulo from tareas_diarias;"
+
+# Manda el id de Administración como autor: la base lo firma con el suyo.
+intento_como "$STAFF" "marca una tarea, y la firma la base" "firmada por quien marcó" \
+  "insert into registros_de_tareas_diarias (tarea_id, fecha, hora, estado, autor_staff, autor_id)
+     values ('$TAREA', current_date, '10:30', 'hecha', 'Carla', '$ADMIN');
+   select case when autor_id = '$STAFF' then 'firmada por quien marcó' else 'firma ajena' end
+     from registros_de_tareas_diarias where fecha = current_date;"
+
+intento_como "$STAFF" "desmarca lo que marcó otro turno" "pendiente" \
+  "update registros_de_tareas_diarias set estado = 'pendiente' where fecha = current_date - 1;
+   select estado from registros_de_tareas_diarias where fecha = current_date - 1;"
+
+intento_como "$STAFF" "no borra lo marcado" "1" \
+  "delete from registros_de_tareas_diarias;
+   select count(*) from registros_de_tareas_diarias;"
+
+intento_como "$STAFF" "no se arma una tarea sola" "violates row-level security" \
+  "insert into tareas_diarias (titulo, dias_de_la_semana) values ('Descansar', '{1}');"
+
+intento_como "$STAFF" "no le cambia los días a una tarea" "{0,1,2,3,4,5,6}" \
+  "update tareas_diarias set dias_de_la_semana = '{}';
+   select dias_de_la_semana from tareas_diarias where id = '$TAREA';"
+
+intento_como "$STAFF" "no borra una tarea" "1" \
+  "delete from tareas_diarias;
+   select count(*) from tareas_diarias;"
+
+intento "el dueño no ve las tareas de la casa" "0" \
+  "select count(*) from tareas_diarias;"
+
+intento "el dueño no ve lo que marcó el equipo" "0" \
+  "select count(*) from registros_de_tareas_diarias;"
+
+intento "el dueño no marca tareas" "violates row-level security" \
+  "insert into registros_de_tareas_diarias (tarea_id, fecha, hora, estado, autor_staff)
+     values ('$TAREA', current_date, '10:30', 'hecha', 'Ana');"
+
+intento_como "$ADMIN" "Administración sí arma la lista" "2" \
+  "insert into tareas_diarias (titulo, dias_de_la_semana, cada_semanas)
+     values ('Lavar camas', '{5}', 2);
+   select count(*) from tareas_diarias;"
+
+intento_como "$ADMIN" "y archiva sin borrar lo marcado" "f|1" \
+  "update tareas_diarias set activa = false where id = '$TAREA';
+   select activa, (select count(*) from registros_de_tareas_diarias)
+     from tareas_diarias where id = '$TAREA';"
+
 # ── Quién firma la marca ─────────────────────────────────────────────
 #
 # El equipo ya puede actualizar estas filas —marcar llegadas es su

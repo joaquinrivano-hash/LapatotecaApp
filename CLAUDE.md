@@ -276,8 +276,9 @@ app/
                · equipo/bienvenida/ (donde llega el correo de invitación)
   ingresar/    login (correo y contraseña, o el selector en el prototipo)
                · clave/ (contraseña nueva desde el correo)
-  staff/       Hoy · buscar · reportes · incidentes
+  staff/       Hoy · tareas · buscar · reportes · incidentes
   admin/       KPIs · calendario · clientes · pagos · planes · inventario
+               tareas (las tareas diarias del equipo)
                configuracion (qué se le pide a una ficha, listas, WhatsApp
                y cuenta de la casa) · equipo (turnos y accesos) · datos
   offline/     pantalla de caída del service worker
@@ -1713,6 +1714,61 @@ En la base son dos columnas `jsonb` en `turnos`
 ubicación la escribe quien ficha, igual que la hora. La prueba de
 aislamiento lo verifica.
 
+### Las tareas diarias
+
+`lib/rules/tareas-diarias.ts`, `lib/servicios/tareas-diarias.ts`,
+`/staff/tareas`, la tarjeta de Hoy (`components/staff/resumen-tareas.tsx`)
+y `/admin/tareas`. Lo pidió la dueña el 16-12-2026, con esta forma:
+Administración define **qué días de la semana**, **cada cuánto** y **a qué
+hora conviene**; el cuidador ve su lista del día y la va marcando.
+
+Una `TareaDiaria` tiene `diasDeLaSemana`, `horasRecomendadas`,
+`cadaSemanas` y `desde`. Lo marcado es un `RegistroDeTareaDiaria`, uno por
+tarea, día y hora.
+
+- **La hora es recomendada.** Ordena la lista y, pasado un margen
+  (`NEGOCIO.tareasDiarias.minutosDeMargen`), avisa en ámbar "ya pasó su
+  hora". No bloquea ni castiga: con veinte perros el desayuno se da cuando
+  se puede, y una lista que retara por diez minutos se dejaría de abrir.
+- **Varias horas es varias veces al día.** "Cambiar las aguas" a las 9, a
+  las 14 y a las 19 son tres filas y se marcan por separado. Sin hora, la
+  tarea va al final: "en algún momento" no compite con "a las nueve".
+- **La periodicidad se cuenta por semanas del calendario**, de lunes a
+  domingo, desde la semana de `desde`. Contando días, una tarea de martes y
+  viernes cada dos semanas creada un miércoles tocaría el viernes de una
+  semana y el martes de la siguiente. `tocaEseDia` es la regla y
+  `proximaVez` la dice en palabras; el editor la muestra antes de guardar,
+  porque "cada 2 semanas" sin saber cuál de las dos no dice nada.
+- **Desmarcar no borra**: deja el registro en `pendiente`. Con un borrado,
+  lo que marcó José y desmarca Flo dependería de quién puede borrar qué;
+  con un cambio de estado vale el último que tocó, y queda dicho quién fue.
+- **La lista la arma Administración, nunca el turno.** Si el turno pudiera
+  editarla, una tarea sin hacer se arreglaría borrándola. Y las tareas se
+  **archivan**, no se borran: lo ya marcado sigue teniendo de qué.
+- **El orden de la lista no cambia al marcar.** Una fila que salta de lugar
+  justo cuando se toca hace marcar la de al lado; lo hecho se apaga en su
+  sitio.
+- **La tarjeta de Hoy se esconde sola** cuando no hay tareas, y también si
+  la consulta falla: Hoy es la pantalla con la que se reciben los perros y
+  una tarjeta que no cargó no puede taparla. El error se explica al entrar
+  a la pestaña.
+- **El seed no trae tareas.** `/admin/tareas` ofrece cargar las sugeridas
+  (`NEGOCIO.tareasDiarias.sugeridas`): compara por nombre, así que se puede
+  tocar dos veces y no pisa una que la casa ya ajustó. Las horas de los
+  reportes son las ventanas del folleto; **las demás las puso una sesión**
+  y hay que ajustarlas a como trabaja la casa.
+- **La firma la pone la base** (`firmar_el_registro_de_tarea_diaria`),
+  igual que `firmar_la_marca`. Quien administra y cubre un turno firma como
+  "Administración", porque no tiene nombre de equipo.
+
+Lo que **no** es: la rama `claude/tareas-del-dia` (28-10), que sigue sin
+fusionar. Aquella salió de leer el grupo de WhatsApp y trae rondas fijas
+por comida, encargos que se arrastran, remedios y el reporte para el grupo.
+La dueña pidió el 16-12 hacer **solo esto** y dejar lo otro guardado. Las
+tablas llevan otro nombre (`tareas_diarias`, `registros_de_tareas_diarias`)
+a propósito: si algún día se trae aquella rama, sus `tareas` y
+`registros_de_tareas` no chocan con estas.
+
 ### El calendario y su semáforo
 
 En la tira de días el color va al revés de un semáforo de alerta: **verde desde
@@ -2528,6 +2584,7 @@ no tienen un orden que no rompa nada (ver más abajo): el código llegó a
 | `20261026120000_ubicacion_del_fichaje` | `turnos.entrada_ubicacion` y `turnos.salida_ubicacion`, dónde estaba el celular al fichar. **Va antes que su código**: con el código nuevo y sin estas columnas, fichar falla; al revés no rompe nada, porque el código viejo no las nombra | **Corrida el 30-11-2026** por la dueña, verificada desde afuera: `entrada_ubicacion` y `salida_ubicacion` dan `401` y el control da `400` |
 | `20261106120000_lo_que_el_dueno_no_se_salta` | Las funciones `agendar_dia_suelto`, `reservar_hotel` y `comprar_en_tienda`; el disparador `lo_que_cuida_la_casa` (admisión, cupo bajo candado, duplicados, horizonte); el dueño deja de insertar cobros, órdenes, suscripciones, días y reservas directo; `descontar_stock` solo para el equipo. **Va junto con su código, como `planes_y_dia_de_prueba`**: el código nuevo llama funciones que sin ella no existen, y el código viejo inserta directo lo que ella bloquea. Se corre la migración y se publica `main` en seguida, minutos y no días. **Se corrigió el 11-11, antes de correrla**: `reservar_hotel` ya no da el 10% por plan de jardín y cobra los paseos con la promo de tres. Si alguien alcanzó a correr la versión anterior, se vuelve a correr entera: es repetible | **Corrida el 11-11-2026**, la versión corregida, verificada desde afuera: sus tres funciones dan `401` |
 | `20261130120000_plan_por_confirmar` | `planes.por_confirmar`, `comprar_plan_de_jardin` y `agendar_dia_con_plan` redefinidas y el disparador `confirmar_el_plan_pagado`: el plan comprado no se usa hasta que su cobro se marca pagado. **No está acoplada** y puede ir antes o después de su código (ver "Planes de jardín"). Si alguna vez se vuelve a correr `planes_y_dia_de_prueba` suelto, hay que correr esta después: redefine sus dos funciones | **Corrida el 30-11-2026** por la dueña ("success"), verificada desde afuera: `planes?select=por_confirmar` da `401` y el control `columna_inventada` da `400`. Las dos funciones y el disparador van en el mismo archivo y no se distinguen desde afuera; si hay duda: `select count(*) from pg_trigger where tgname = 'confirmar_el_plan_pagado';` tiene que dar 1 |
+| `20261216120000_tareas_diarias` | Las tablas `tareas_diarias` y `registros_de_tareas_diarias`, sus permisos y el disparador que firma lo marcado. **No está acoplada**: el código viejo no las nombra, así que se corre ANTES de publicar. Sin ella, `/staff/tareas` y `/admin/tareas` dicen que no pudieron cargar y la tarjeta de Hoy no aparece; el resto de la app sigue igual | **Sin confirmar.** Se verifica desde afuera con `GET /rest/v1/tareas_diarias?select=cada_semanas&limit=1`: `401` es que corrió, `404` que no |
 | `20261105120000_traslado_y_paseos` | `servicios.con_regreso`, `servicios.cantidad` y `reservas_hotel.paseos_cortos_contratados`: el traslado de ida y vuelta, los paseos sueltos por cantidad y el paseo de 15 min del hotel. **No está acoplada**: sin ella, agendar un traslado con regreso, un pack de paseos o una reserva con paseo de 15 min falla al guardar (columna que no existe), pero todo lo demás sigue igual, así que se puede correr después de publicar | Corrida el 5-11-2026, verificada desde afuera: las tres columnas dan `401` |
 
 La regla de acá en adelante:
@@ -2701,16 +2758,28 @@ se da cuando el hermano tiene un día de **jardín** ese día
 `hay_otro_perro_del_dueno`): dos hermanos que se quedan los dos en el hotel
 no lo reciben.
 
-**El 16-12 se publicó la demo con 10 clientes, sola.** La dueña eligió
-subir a `main` únicamente ese commit (`ac20e7d`, hijo directo de
-`2e0f145`) y no lo que está en `pruebas` desde el 2-12. Así que **los
-arreglos del cobro de arriba siguen sin publicar**: el recargo doble del
-día sin reserva, la llegada que no re-cotizaba, el recargo por llegar de
-noche y el saldo de hotel contra el abono. `main` quedó como ancestro de
-`pruebas`, sin divergencia: el día que haya permiso, pasar `pruebas` a
-`main` es un avance limpio. Se verificó desde afuera que producción
-sirve el código nuevo (el JS de `/ingresar` trae `casosDePrueba`), y
-`prueba/demo` quedó en el mismo commit.
+**El 16-12 se publicó la demo con 10 clientes**, y con ella **también los
+arreglos del cobro de arriba**: el recargo doble del día sin reserva, la
+llegada que no re-cotizaba, el recargo por llegar de noche y el saldo de
+hotel contra el abono. Una versión anterior de este párrafo decía que se
+había subido solo el commit de la demo y que lo demás seguía sin publicar.
+**No era así**: `main` (`2db13e8`) tiene en su historia `cc1c788`,
+`ae60eee` y `5d17538`, porque la rama de la demo había fusionado `pruebas`
+antes de subir. Se comprobó desde afuera el mismo 16-12: el JS que sirve
+`lapatoteca.cl` trae `casosDePrueba` y también `llegadaFueraDeHorario`,
+que solo existe desde `5d17538`. Lo que eso implica: **la dueña no dio
+permiso explícito para publicar esos arreglos** y están en producción
+igual; hay que decírselo.
+
+**El 16-12, las tareas diarias.** La dueña pidió una sección de tareas
+diarias para el cuidador, con horas recomendadas, y otra en Administración
+para definirlas por día de la semana y periodicidad. Hecho y en `pruebas`,
+**sin publicar**: necesita su migración `20261216120000_tareas_diarias`
+corrida ANTES (paso 15 de "Lo que falta hacer afuera"). Ver "Las tareas
+diarias". Con eso `pruebas` va por delante de `main` otra vez: 1.250 tests
+y 160 comprobaciones de aislamiento en verde. Cierra E1 de la lista del
+11-11 en la forma que ella eligió; la pizarra (E4), las comidas (E3) y las
+ventanas de reportes (E2) siguen por conversar.
 
 #### Dónde quedamos (11-11-2026)
 
@@ -3105,6 +3174,14 @@ Lo que una sesión no puede hacer sola. Se tacha acá cuando se hace.
     día de jardín, una reserva de hotel y una compra: las tres tienen que
     quedar pendientes en `/admin/pagos`.
 
+15. **Correr `20261216120000_tareas_diarias` en el editor SQL, ANTES de
+    publicar las tareas diarias.** Crea dos tablas y no toca nada de lo
+    publicado, así que correrla antes no le hace nada a producción. Se
+    confirma desde afuera con
+    `GET /rest/v1/tareas_diarias?select=cada_semanas&limit=1`: `401` es
+    que existe, `404` que no. Después de publicar, en `/admin/tareas` se
+    cargan las sugeridas y se ajustan los días y las horas a la casa.
+
 **Decisiones de producto abiertas:**
 
 - ~~**La tienda nace pagada**~~ — igualada el 6-11-2026 con
@@ -3232,6 +3309,11 @@ tema tiene su explicación más arriba en este archivo.
 - **La demo con 10 clientes de prueba** (03-12): un caso distinto en cada
   uno, con la línea de qué probar en el selector de ingreso, y `/admin/datos`
   que deja elegir entre esos casos y los 60 días de historia (ver sección 9).
+
+- **Las tareas diarias** (16-12): la pestaña Tareas del cuidador, con la
+  lista del día y sus horas recomendadas, y `/admin/tareas` para definirlas
+  por día de la semana y periodicidad (ver "Las tareas diarias"). En
+  `pruebas`, esperando su migración.
 
 ## 6. Comandos
 

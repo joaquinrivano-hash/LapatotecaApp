@@ -16,6 +16,7 @@ import {
   type ItemAsistencia,
 } from "@/components/staff/fila-asistencia";
 import { FicharTurno } from "@/components/staff/fichar-turno";
+import { ResumenTareas } from "@/components/staff/resumen-tareas";
 import { useSesion } from "@/lib/store/sesion";
 import { AgregarPerro } from "@/components/staff/agregar-perro";
 import { avisarLlegada } from "@/components/staff/aviso-llegada";
@@ -193,6 +194,8 @@ export default function Hoy() {
       </Card>
 
       <FicharTurno />
+
+      <ResumenTareas hoy={hoy} />
 
       <AgregarPerro />
 

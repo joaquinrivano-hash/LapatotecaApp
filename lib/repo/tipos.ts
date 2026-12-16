@@ -38,6 +38,8 @@ import type {
   Suscripcion,
   TipoPlan,
   Turno,
+  RegistroDeTareaDiaria,
+  TareaDiaria,
 } from "@/lib/types";
 import type { Escenario } from "@/lib/data/seed";
 import type { PoliticaDeCancelacion } from "@/lib/rules/dia-de-prueba";
@@ -142,6 +144,15 @@ export interface MensajeRepo extends ColeccionRepo<MensajeSaliente> {
 export interface TurnoRepo extends ColeccionRepo<Turno> {
   enRango(desde: FechaISO, hasta: FechaISO): Promise<Turno[]>;
   porPersona(perfilId: ID): Promise<Turno[]>;
+}
+
+/** Las tareas diarias que arma Administración. */
+export type TareaDiariaRepo = ColeccionRepo<TareaDiaria>;
+
+/** Lo que el equipo fue marcando de las tareas, día por día. */
+export interface RegistroDeTareaDiariaRepo
+  extends ColeccionRepo<RegistroDeTareaDiaria> {
+  porFecha(fecha: FechaISO): Promise<RegistroDeTareaDiaria[]>;
 }
 
 /** Utilidades que solo existen porque esto es un prototipo con datos mock. */
@@ -411,6 +422,8 @@ export interface RepositorioPatoteca {
   incidentes: IncidenteRepo;
   mensajes: MensajeRepo;
   turnos: TurnoRepo;
+  tareasDiarias: TareaDiariaRepo;
+  registrosDeTareasDiarias: RegistroDeTareaDiariaRepo;
   notificaciones: NotificacionRepo;
   agenda: AgendaRepo;
   configuracion: ConfiguracionRepo;

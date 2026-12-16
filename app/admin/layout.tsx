@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
 CalendarDays,
   ChartNoAxesColumn,
+  ClipboardList,
   Database,
   Dog,
   LogOut,
@@ -31,6 +32,7 @@ const SECCIONES = [
   { href: "/admin/planes", etiqueta: "Planes", icono: Ticket },
   { href: "/admin/inventario", etiqueta: "Tienda", icono: Package },
   { href: "/admin/equipo", etiqueta: "Equipo", icono: UserCog },
+  { href: "/admin/tareas", etiqueta: "Tareas", icono: ClipboardList },
   { href: "/admin/configuracion", etiqueta: "Reglas", icono: SlidersHorizontal },
   { href: "/admin/datos", etiqueta: "Datos", icono: Database },
 ];

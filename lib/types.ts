@@ -765,3 +765,62 @@ export interface Notificacion {
   leida: boolean;
   creadaEn: InstanteISO;
 }
+
+/* ── Las tareas diarias del equipo ─────────────────────────────────── */
+
+/**
+ * Algo que hay que hacer en la casa, y cuándo toca.
+ *
+ * La arma Administración. "Cuándo" son tres cosas, que es como la dueña lo
+ * piensa: qué días de la semana, cada cuántas semanas, y a qué hora
+ * conviene hacerla. La hora es RECOMENDADA: ordena el día del cuidador, no
+ * lo cronometra.
+ */
+export interface TareaDiaria {
+  id: ID;
+  titulo: string;
+  /** El cómo: "3/4 del tanque, una tapita de detergente". */
+  instrucciones?: string;
+  /** 0 = domingo … 6 = sábado. */
+  diasDeLaSemana: number[];
+  /**
+   * Las horas recomendadas, "HH:mm". Varias significa que ese día se hace
+   * varias veces —cambiar las aguas a las 9, a las 14 y a las 19—, y cada
+   * una se marca por separado. Vacío es "en algún momento del día".
+   */
+  horasRecomendadas: string[];
+  /** Cada cuántas semanas toca: 1 es todas, 2 es semana por medio. */
+  cadaSemanas: number;
+  /**
+   * Desde qué día existe. Con `cadaSemanas` mayor que 1 es además la semana
+   * desde la que se cuenta: sin un punto de partida, "cada dos semanas" no
+   * dice cuál de las dos.
+   */
+  desde: FechaISO;
+  /** Archivada en vez de borrada: lo ya marcado sigue teniendo de qué. */
+  activa: boolean;
+  orden: number;
+  creadaEn: InstanteISO;
+}
+
+/**
+ * Lo que alguien del equipo marcó de una tarea, un día.
+ *
+ * Hay uno por tarea, día y hora recomendada. Desmarcar no lo borra: lo deja
+ * `pendiente`, para que se vea que alguien lo tocó y para que dos
+ * celulares no se pisen con un borrado que la base le niega a uno de los
+ * dos.
+ */
+export interface RegistroDeTareaDiaria {
+  id: ID;
+  tareaId: ID;
+  fecha: FechaISO;
+  /** La hora recomendada que se marcó, o "" si la tarea no tiene hora. */
+  hora: string;
+  estado: "hecha" | "pendiente";
+  /** El nombre con que firma, igual que en reportes e incidentes. */
+  autorStaff: string;
+  /** La cuenta. En la nube la pone la base. */
+  autorId?: ID;
+  marcadoEn: InstanteISO;
+}
