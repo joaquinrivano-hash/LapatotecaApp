@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
@@ -37,6 +37,7 @@ import { useAccion, useConsulta } from "@/lib/hooks/use-consulta";
 import { useCliente } from "@/lib/hooks/use-cliente";
 import { hoyDelStaff } from "@/lib/servicios/asistencia";
 import {
+  agendarServicios,
   comprarPlanDeJardin,
   cotizarDiaJardin,
   cotizarReservaHotel,
@@ -851,8 +852,21 @@ function ServicioSpot({ perro }: { perro: Perro }) {
     });
   }
 
+  /**
+   * Un toque, un pedido. A diferencia del día o del hotel, que la base
+   * rechaza repetidos, dos servicios iguales son dos servicios, así que un
+   * doble toque pedía el baño dos veces.
+   *
+   * El botón se apaga con `ocupado`, pero eso es estado de React y llega en
+   * el render siguiente; esta marca corta el segundo toque en el acto. Y
+   * `agendarServicios` va importado arriba: con `await import(...)` acá,
+   * `ocupado` se encendía recién después de cargar el módulo.
+   */
+  const agendando = useRef(false);
+
   async function agendar(entradas: EntradaServicio[], vaciar: boolean) {
-    const { agendarServicios } = await import("@/lib/servicios/reservas");
+    if (agendando.current) return;
+    agendando.current = true;
     try {
       await ejecutar((repo) => agendarServicios(repo, entradas));
       if (vaciar) setCarrito([]);
@@ -867,6 +881,8 @@ function ServicioSpot({ perro }: { perro: Perro }) {
       );
     } catch (error) {
       avisarError(error);
+    } finally {
+      agendando.current = false;
     }
   }
 
