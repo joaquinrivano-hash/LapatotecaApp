@@ -44,7 +44,7 @@ const ORDEN_DEL_DIA = new Map<number, number>(
 );
 
 /** El lunes de la semana de esa fecha. */
-function lunesDe(fecha: FechaISO): FechaISO {
+export function lunesDe(fecha: FechaISO): FechaISO {
   // 0 = domingo: el domingo cierra la semana, no la abre.
   const desdeElLunes = (diaDeSemana(fecha) + 6) % 7;
   return sumarDias(fecha, -desdeElLunes);

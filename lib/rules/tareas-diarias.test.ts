@@ -5,6 +5,7 @@ import {
   describirCuando,
   describirDias,
   describirPeriodicidad,
+  lunesDe,
   ordenarDatosDeTarea,
   proximaVez,
   resumenDelDia,
@@ -371,5 +372,14 @@ describe("revisarTareaDiaria", () => {
       diasDeLaSemana: [2, 5],
       horasRecomendadas: ["09:00", "19:00"],
     });
+  });
+});
+
+describe("lunesDe", () => {
+  it("da el lunes de la semana, también para un domingo", () => {
+    expect(lunesDe(MIERCOLES)).toBe(LUNES);
+    expect(lunesDe(LUNES)).toBe(LUNES);
+    expect(lunesDe(DOMINGO)).toBe(LUNES);
+    expect(lunesDe("2026-12-21")).toBe("2026-12-21");
   });
 });

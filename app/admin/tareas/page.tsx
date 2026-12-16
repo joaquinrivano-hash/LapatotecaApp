@@ -36,6 +36,7 @@ import {
   describirCuando,
   describirPeriodicidad,
   DIAS_DE_LA_SEMANA,
+  lunesDe,
   proximaVez,
   revisarTareaDiaria,
   tocaEseDia,
@@ -54,6 +55,7 @@ import { cn } from "@/lib/utils";
 import {
   describirDia,
   diaDeSemana,
+  formatearFecha,
   formatearHora,
   hoyISO,
   sumarDias,
@@ -730,7 +732,15 @@ function EditorDeTarea({
               onChange={(e) => cambiar({ desde: e.target.value })}
               className="max-w-52"
             />
+            {/* El campo de fecha se ve en el formato del navegador, que
+                puede no ser el chileno: por eso va escrita debajo. */}
             <p className="text-muted-foreground text-xs text-pretty">
+              {/^\d{4}-\d{2}-\d{2}$/.test(borrador.desde) && (
+                <>
+                  La semana del lunes{" "}
+                  {formatearFecha(lunesDe(borrador.desde))}.{" "}
+                </>
+              )}
               Cualquier día de esa semana sirve: desde ahí se cuenta.
             </p>
           </div>
