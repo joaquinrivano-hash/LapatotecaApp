@@ -2554,7 +2554,7 @@ afuera, y se actualiza cuando cambia:
 | Hosting | Proyecto de Vercel **`lapatoteca`**: tiene el dominio y publica `main` como Production. |
 | Proyecto viejo | **`lapatoteca-app`** en Vercel quedó sin el dominio y está por borrarse. Ahí vive `lapatoteca-apppruebas.vercel.app`, que apuntaba a `prueba/vista-dueno`. **No se cargan variables ahí.** En una captura de la dueña del 02-12-2026 aparece renombrado **`lapatoteca2-deprecar`**, con sus publicaciones bloqueadas; **sin confirmar** que esté desconectado del repo (paso 10 de "Lo que falta hacer afuera"). |
 | Base y login | Supabase, proyecto `kcxzoesspkggpchvqlnw`, plan Pro (US$25 + IVA al mes, el servidor Micro lo cubre el crédito). |
-| Migraciones corridas | **Las 18**, al 11 de noviembre de 2026 — hasta `20261106120000_lo_que_el_dueno_no_se_salta`, que la dueña corrió el 11-11 en su versión corregida (la del hotel sin descuento por plan) y se verificó desde afuera: `agendar_dia_suelto`, `reservar_hotel` y `comprar_en_tienda` pasaron de `404` a `401`. `cambios_de_agenda` y `planes_y_dia_de_prueba` se verificaron desde afuera después de correrlas: sus seis funciones existen y dan `401` sin sesión. La 16ª la corrió la dueña y la confirmó con la consulta de `pg_proc` (dio `true`). `20261026120000_ubicacion_del_fichaje` y `20261130120000_plan_por_confirmar` **corrieron el 30-11-2026**, verificadas desde afuera por sus columnas: con esas son **las 20**. Se corren a mano en el editor SQL; no hay integración automática, así que esta línea se actualiza al correr una nueva. |
+| Migraciones corridas | **Las 18**, al 11 de noviembre de 2026 — hasta `20261106120000_lo_que_el_dueno_no_se_salta`, que la dueña corrió el 11-11 en su versión corregida (la del hotel sin descuento por plan) y se verificó desde afuera: `agendar_dia_suelto`, `reservar_hotel` y `comprar_en_tienda` pasaron de `404` a `401`. `cambios_de_agenda` y `planes_y_dia_de_prueba` se verificaron desde afuera después de correrlas: sus seis funciones existen y dan `401` sin sesión. La 16ª la corrió la dueña y la confirmó con la consulta de `pg_proc` (dio `true`). `20261026120000_ubicacion_del_fichaje` y `20261130120000_plan_por_confirmar` **corrieron el 30-11-2026**, verificadas desde afuera por sus columnas: con esas son **las 20**. `20261216120000_tareas_diarias` **corrió el 16-12-2026**, verificada desde afuera por sus dos tablas: son **las 21**. Se corren a mano en el editor SQL; no hay integración automática, así que esta línea se actualiza al correr una nueva. |
 | Confirmación de correo | **Encendida.** Quien se registra recibe un enlace y hasta que no lo abre no tiene sesión. Se apaga en Authentication → Sign In → Email si alguna vez estorba. |
 | Correo saliente | **Resend**, dominio `lapatoteca.cl` verificado (región Brasil). Los tres registros DNS los puso Resend solo, con el *Auto configure* de Vercel. La API key vive en Supabase → Authentication → SMTP, con usuario `resend` y remitente `hola@lapatoteca.cl`. |
 | Buscador de direcciones | Llave de Google Cloud con el correo de la empresa, restringida a los dominios de `lapatoteca.cl`, `*.vercel.app` y `localhost:3000`, y a Maps JavaScript API + Places API (New). |
@@ -2653,7 +2653,7 @@ no tienen un orden que no rompa nada (ver más abajo): el código llegó a
 | `20261026120000_ubicacion_del_fichaje` | `turnos.entrada_ubicacion` y `turnos.salida_ubicacion`, dónde estaba el celular al fichar. **Va antes que su código**: con el código nuevo y sin estas columnas, fichar falla; al revés no rompe nada, porque el código viejo no las nombra | **Corrida el 30-11-2026** por la dueña, verificada desde afuera: `entrada_ubicacion` y `salida_ubicacion` dan `401` y el control da `400` |
 | `20261106120000_lo_que_el_dueno_no_se_salta` | Las funciones `agendar_dia_suelto`, `reservar_hotel` y `comprar_en_tienda`; el disparador `lo_que_cuida_la_casa` (admisión, cupo bajo candado, duplicados, horizonte); el dueño deja de insertar cobros, órdenes, suscripciones, días y reservas directo; `descontar_stock` solo para el equipo. **Va junto con su código, como `planes_y_dia_de_prueba`**: el código nuevo llama funciones que sin ella no existen, y el código viejo inserta directo lo que ella bloquea. Se corre la migración y se publica `main` en seguida, minutos y no días. **Se corrigió el 11-11, antes de correrla**: `reservar_hotel` ya no da el 10% por plan de jardín y cobra los paseos con la promo de tres. Si alguien alcanzó a correr la versión anterior, se vuelve a correr entera: es repetible | **Corrida el 11-11-2026**, la versión corregida, verificada desde afuera: sus tres funciones dan `401` |
 | `20261130120000_plan_por_confirmar` | `planes.por_confirmar`, `comprar_plan_de_jardin` y `agendar_dia_con_plan` redefinidas y el disparador `confirmar_el_plan_pagado`: el plan comprado no se usa hasta que su cobro se marca pagado. **No está acoplada** y puede ir antes o después de su código (ver "Planes de jardín"). Si alguna vez se vuelve a correr `planes_y_dia_de_prueba` suelto, hay que correr esta después: redefine sus dos funciones | **Corrida el 30-11-2026** por la dueña ("success"), verificada desde afuera: `planes?select=por_confirmar` da `401` y el control `columna_inventada` da `400`. Las dos funciones y el disparador van en el mismo archivo y no se distinguen desde afuera; si hay duda: `select count(*) from pg_trigger where tgname = 'confirmar_el_plan_pagado';` tiene que dar 1 |
-| `20261216120000_tareas_diarias` | Las tablas `tareas_diarias` y `registros_de_tareas_diarias`, sus permisos y el disparador que firma lo marcado. **No está acoplada**: el código viejo no las nombra, así que se corre ANTES de publicar. Sin ella, `/staff/tareas` y `/admin/tareas` dicen que no pudieron cargar y la tarjeta de Hoy no aparece; el resto de la app sigue igual | **Sin confirmar.** Se verifica desde afuera con `GET /rest/v1/tareas_diarias?select=cada_semanas&limit=1`: `401` es que corrió, `404` que no |
+| `20261216120000_tareas_diarias` | Las tablas `tareas_diarias` y `registros_de_tareas_diarias`, sus permisos y el disparador que firma lo marcado. **No está acoplada**: el código viejo no las nombra, así que se corre ANTES de publicar. Sin ella, `/staff/tareas` y `/admin/tareas` dicen que no pudieron cargar y la tarjeta de Hoy no aparece; el resto de la app sigue igual | **Corrida el 16-12-2026** por la dueña, verificada desde afuera: `tareas_diarias` y `registros_de_tareas_diarias` dan `401` con sus columnas, el control `columna_inventada` da `400` y `tabla_inventada` da `404`. Con esta son **las 21** |
 | `20261105120000_traslado_y_paseos` | `servicios.con_regreso`, `servicios.cantidad` y `reservas_hotel.paseos_cortos_contratados`: el traslado de ida y vuelta, los paseos sueltos por cantidad y el paseo de 15 min del hotel. **No está acoplada**: sin ella, agendar un traslado con regreso, un pack de paseos o una reserva con paseo de 15 min falla al guardar (columna que no existe), pero todo lo demás sigue igual, así que se puede correr después de publicar | Corrida el 5-11-2026, verificada desde afuera: las tres columnas dan `401` |
 
 La regla de acá en adelante:
@@ -2853,11 +2853,12 @@ así que no se devuelve nada y queda como estaba.
 
 **El 16-12, las tareas diarias.** La dueña pidió una sección de tareas
 diarias para el cuidador, con horas recomendadas, y otra en Administración
-para definirlas por día de la semana y periodicidad. Hecho y en `pruebas`,
-**sin publicar**: necesita su migración `20261216120000_tareas_diarias`
-corrida ANTES (paso 15 de "Lo que falta hacer afuera"). Ver "Las tareas
-diarias". Con eso `pruebas` va por delante de `main` otra vez: 1.250 tests
-y 160 comprobaciones de aislamiento en verde. Cierra E1 de la lista del
+para definirlas por día de la semana y periodicidad. **Publicado ese
+mismo día**, con su permiso y después de que corrió la migración
+`20261216120000_tareas_diarias` (verificada desde afuera antes de subir).
+Ver "Las tareas diarias". 1.259 tests y 160 comprobaciones de aislamiento
+en verde. Falta que la casa cargue sus tareas en `/admin/tareas`: la base
+parte vacía, y las sugeridas son solo un punto de partida. Cierra E1 de la lista del
 11-11 en la forma que ella eligió; la pizarra (E4), las comidas (E3) y las
 ventanas de reportes (E2) siguen por conversar.
 
@@ -3254,8 +3255,10 @@ Lo que una sesión no puede hacer sola. Se tacha acá cuando se hace.
     día de jardín, una reserva de hotel y una compra: las tres tienen que
     quedar pendientes en `/admin/pagos`.
 
-15. **Correr `20261216120000_tareas_diarias` en el editor SQL, ANTES de
-    publicar las tareas diarias.** Crea dos tablas y no toca nada de lo
+15. ~~**Correr `20261216120000_tareas_diarias` en el editor SQL, ANTES de
+    publicar las tareas diarias.**~~ — **corrida el 16-12-2026** y
+    verificada desde afuera; el código se publicó después, el mismo día.
+    Lo que sigue queda como receta. Crea dos tablas y no toca nada de lo
     publicado, así que correrla antes no le hace nada a producción. Se
     confirma desde afuera con
     `GET /rest/v1/tareas_diarias?select=cada_semanas&limit=1`: `401` es
@@ -3399,8 +3402,8 @@ tema tiene su explicación más arriba en este archivo.
 
 - **Las tareas diarias** (16-12): la pestaña Tareas del cuidador, con la
   lista del día y sus horas recomendadas, y `/admin/tareas` para definirlas
-  por día de la semana y periodicidad (ver "Las tareas diarias"). En
-  `pruebas`, esperando su migración.
+  por día de la semana y periodicidad (ver "Las tareas diarias").
+  Publicado el 16-12, con su migración corrida.
 
 ## 6. Comandos
 
