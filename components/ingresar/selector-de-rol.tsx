@@ -40,6 +40,10 @@ const DESTINO: Record<Rol, string> = {
   admin: "/admin",
 };
 
+/** Lo que se prueba con el "usuario" que todavía no existe. */
+const CASO_DEL_ALTA =
+  "Crea la cuenta desde cero: tus datos, la ficha de tu perro y, al terminar, agendar su día de prueba. Prueba también un macho sin castrar o un perro de más de 20 kg.";
+
 export function SelectorDeRol() {
   const router = useRouter();
   const entrar = useSesion((s) => s.entrar);
@@ -51,6 +55,17 @@ export function SelectorDeRol() {
   // En el escenario de casos cada cliente trae una línea con lo que sirve
   // para probar: sin ella, elegir entre diez nombres es elegir a ciegas.
   const casos = useConsulta((repo) => repo.sistema.casosDePrueba());
+
+  const hayCasos = Object.keys(casos.datos ?? {}).length > 0;
+  /*
+   * En el escenario de casos se muestran todos: son diez, y una cuenta
+   * creada probando el alta queda al final —con el tope de doce, la tercera
+   * que alguien creara no aparecía y no había cómo volver a entrar con ella—.
+   * La historia trae cuarenta clientes y ahí sí se corta.
+   */
+  const visibles = hayCasos
+    ? (clientes.datos ?? [])
+    : (clientes.datos ?? []).slice(0, 12);
 
   function ir(
     seleccion: Rol,
@@ -75,6 +90,20 @@ export function SelectorDeRol() {
           Este es un prototipo: elige con qué cara quieres entrar.
         </p>
 
+        {/*
+          El alta es un flujo entero —los datos del dueño, la ficha del perro
+          y el día de prueba— y vivía como un botón adentro de "Soy cliente":
+          quien abría la demo para probar cómo se crea una cuenta no lo
+          encontraba. Va primero y a la vista, como una cara más.
+        */}
+        <OpcionRol
+          titulo="Soy nuevo: crear mi cuenta"
+          descripcion="Prueba el alta desde cero: tus datos, la ficha de tu perro y su día de prueba"
+          icono={UserPlus}
+          activo={false}
+          onClick={() => router.push("/crear-cuenta")}
+        />
+
         <OpcionRol
           titulo="Soy cliente"
           descripcion="Reservar, comprar días y ver los reportes de mi perro"
@@ -85,15 +114,8 @@ export function SelectorDeRol() {
 
         {rol === "cliente" && (
           <Card className="p-4">
-            <Button asChild size="lg" className="mb-3 w-full">
-              <Link href="/crear-cuenta">
-                <UserPlus />
-                Soy nuevo, crear mi cuenta
-              </Link>
-            </Button>
-
             <p className="mb-3 text-sm font-semibold">
-              O entra con una cuenta de prueba
+              Entra con una cuenta de prueba
             </p>
             {!montado || clientes.cargando ? (
               <div className="space-y-2">
@@ -105,16 +127,39 @@ export function SelectorDeRol() {
               <ul
                 className={cn(
                   "space-y-1.5 overflow-y-auto",
-                  casos.datos && Object.keys(casos.datos).length > 0
-                    ? "max-h-[28rem]"
-                    : "max-h-72",
+                  hayCasos ? "max-h-[28rem]" : "max-h-72",
                 )}
               >
-                {(clientes.datos ?? []).slice(0, 12).map((cliente) => {
+                <li>
+                  <Link
+                    href="/crear-cuenta"
+                    className="hover:bg-secondary/70 flex w-full items-start gap-3 rounded-xl p-2 text-left transition-colors"
+                  >
+                    <span className="bg-secondary text-primary ring-card flex size-9 shrink-0 items-center justify-center rounded-full ring-2">
+                      <UserPlus className="size-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">
+                        Cliente nuevo
+                      </span>
+                      <span className="text-muted-foreground block truncate text-sm">
+                        Todavía sin cuenta
+                      </span>
+                      <span className="text-foreground/80 mt-0.5 block text-xs text-pretty">
+                        {CASO_DEL_ALTA}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+                {visibles.map((cliente) => {
                   const suyos = (perros.datos ?? []).filter(
                     (p) => p.clienteId === cliente.id,
                   );
-                  const caso = casos.datos?.[cliente.id];
+                  // Sin línea de caso y con casos cargados, la cuenta no
+                  // vino en el seed: la creó alguien probando el alta.
+                  const caso =
+                    casos.datos?.[cliente.id] ??
+                    (hayCasos ? "Cuenta creada en esta demo." : undefined);
                   return (
                     <li key={cliente.id}>
                       <button

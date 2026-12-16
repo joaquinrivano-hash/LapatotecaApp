@@ -3702,6 +3702,19 @@ selector de ingreso muestra debajo de su nombre.
 | Florencia Araya | Un día de prueba rechazado y un perro con sobrepeso esperando la habilitación |
 | Isidora Tapia | La que ya era clienta: aprobada sin día de prueba |
 
+**Y un undécimo que no existe todavía: el cliente nuevo** (16-12, lo pidió
+la dueña para probar el alta). El selector de ingreso tiene arriba "Soy
+nuevo: crear mi cuenta" y, en la lista de cuentas de prueba, la fila
+"Cliente nuevo": las dos llevan a `/crear-cuenta`. El alta ya estaba en el
+selector, pero como un botón adentro de "Soy cliente", y quien abría la
+demo para probarla no la encontraba. En la demo el alta no pide contraseña
+ni correo de confirmación, sí la foto del perro y la del carnet, y termina
+con la sesión abierta en `/dia-de-prueba`. La cuenta creada queda en la
+lista con "Cuenta creada en esta demo", para volver a entrar con ella; por
+eso en este escenario la lista muestra a todos y no solo a doce. No es un
+dato del seed —`seed-casos.test.ts` no lo cubre—: se recorrió en el
+navegador.
+
 Hay planilla de turnos de tres días atrás a tres adelante, con un atraso, un
 fichaje sin ubicación, otro lejos de la casa y una tarde sin nadie. Y las
 tareas diarias sugeridas, ya cargadas y sin marcar (ver "Las tareas
