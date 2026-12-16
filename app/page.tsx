@@ -75,8 +75,10 @@ const SERVICIOS: Servicio[] = [
     titulo: "Planes de jardín",
     foto: "/fotos/patio.jpg",
     alt: "Varios perros sueltos en el patio de la casa",
+    // Primero para qué sirve, después la regla: "mensuales y por
+    // adelantado" no le dice a nadie si esto es para su perro.
     bajada:
-      "Mensuales y por adelantado. Mientras más días contrates, menos cuesta cada uno.",
+      "Para que tu perrito venga seguido: eliges cuántos días al mes y, mientras más sean, menos cuesta cada uno. Si viene todos los días, el pase libre.",
     // Los tramos salen de la config: el día que cambie un precio, la tarjeta
     // cambia sola. Un monto escrito acá sería un precio que se desactualiza
     // sin que nadie se entere.
@@ -92,7 +94,7 @@ const SERVICIOS: Servicio[] = [
       ),
       ["Pase libre, al mes", PRECIOS.planes.paseLibre] as const,
     ],
-    nota: `Mínimo ${NEGOCIO.planes.minimoDias} días. Se usan de lunes a viernes y valen hasta fin de mes: los días que no uses no pasan al siguiente.`,
+    nota: `Mínimo ${NEGOCIO.planes.minimoDias} días, de lunes a viernes. Se pagan por adelantado y valen hasta fin de mes: los días que no use no pasan al siguiente.`,
   },
 
   {

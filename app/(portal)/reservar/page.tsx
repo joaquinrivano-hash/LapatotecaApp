@@ -412,9 +412,12 @@ function ComprarPlan({ perro }: { perro: Perro }) {
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="font-display text-2xl">PLANES</CardTitle>
+        {/* Primero para qué le sirve, después la regla. La versión anterior
+            era solo la regla, y una regla no le dice a nadie si esto es
+            para su perro. Le hablamos de SU perro, por el nombre. */}
         <p className="text-muted-foreground text-sm text-pretty">
-          Se paga por adelantado y vale hasta fin de mes. Los días no usados no
-          pasan al mes siguiente.
+          Para que {perro.nombre} tenga su lugar en el jardín este mes. Elige
+          cuántos días quieres que venga, o el pase libre si viene todos.
         </p>
       </CardHeader>
       <CardContent>
@@ -431,7 +434,11 @@ function ComprarPlan({ perro }: { perro: Perro }) {
           <div className="border-border flex flex-col gap-3 rounded-2xl border-2 p-4">
             <div>
               <p className="font-display text-lg font-bold">Por días</p>
-              <Label className="text-muted-foreground font-normal">
+              <p className="text-muted-foreground text-sm text-pretty">
+                Si viene algunos días a la semana. Mientras más días elijas,
+                menos cuesta cada uno.
+              </p>
+              <Label className="mt-2 block font-semibold">
                 ¿Cuántos días al mes?
               </Label>
             </div>
@@ -481,7 +488,7 @@ function ComprarPlan({ perro }: { perro: Perro }) {
             <div>
               <p className="font-display text-lg font-bold">Pase libre</p>
               <p className="text-muted-foreground text-sm text-pretty">
-                Asistencia libre todos los días hábiles, con tope a las{" "}
+                Si viene todos los días: de lunes a viernes, hasta las{" "}
                 {NEGOCIO.jardin.horaCierre}:00.
               </p>
             </div>
@@ -502,6 +509,15 @@ function ComprarPlan({ perro }: { perro: Perro }) {
             </Button>
           </div>
         </div>
+
+        {/* La regla va igual, completa y antes del botón: que se activa con
+            el pago es justo lo que evita que quien compra hoy crea que la
+            compra no entró. */}
+        <p className="text-muted-foreground mt-3 text-xs text-pretty">
+          Se paga por adelantado y se activa cuando recibimos tu pago. Vale
+          hasta fin de mes, de lunes a viernes: los días que no alcance a usar
+          no pasan al mes siguiente. Mínimo {NEGOCIO.planes.minimoDias} días.
+        </p>
       </CardContent>
     </Card>
   );
