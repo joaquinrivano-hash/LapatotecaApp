@@ -2660,7 +2660,7 @@ afuera, y se actualiza cuando cambia:
 | Qué | Dónde |
 |---|---|
 | Dominio `lapatoteca.cl` | Comprado en **NIC Chile**, delegado a `ns1/ns2.vercel-dns.com`. `lapatoteca.cl` redirige a `www`. |
-| Hosting | Proyecto de Vercel **`lapatoteca`**: tiene el dominio y publica `main` como Production. |
+| Hosting | Proyecto de Vercel **`lapatoteca`**: tiene el dominio y publica `main` como Production. **Plan Pro desde el 16-12-2026**, con un tope de gasto de US$20 que puso la dueña: cada push a cada rama es una publicación que se cobra en minutos de build, así que se sube una vez y a las ramas que hacen falta. |
 | Proyecto viejo | **`lapatoteca-app`** en Vercel quedó sin el dominio y está por borrarse. Ahí vive `lapatoteca-apppruebas.vercel.app`, que apuntaba a `prueba/vista-dueno`. **No se cargan variables ahí.** En una captura de la dueña del 02-12-2026 aparece renombrado **`lapatoteca2-deprecar`**, con sus publicaciones bloqueadas; **sin confirmar** que esté desconectado del repo (paso 10 de "Lo que falta hacer afuera"). |
 | Base y login | Supabase, proyecto `kcxzoesspkggpchvqlnw`, plan Pro (US$25 + IVA al mes, el servidor Micro lo cubre el crédito). |
 | Migraciones corridas | **Las 18**, al 11 de noviembre de 2026 — hasta `20261106120000_lo_que_el_dueno_no_se_salta`, que la dueña corrió el 11-11 en su versión corregida (la del hotel sin descuento por plan) y se verificó desde afuera: `agendar_dia_suelto`, `reservar_hotel` y `comprar_en_tienda` pasaron de `404` a `401`. `cambios_de_agenda` y `planes_y_dia_de_prueba` se verificaron desde afuera después de correrlas: sus seis funciones existen y dan `401` sin sesión. La 16ª la corrió la dueña y la confirmó con la consulta de `pg_proc` (dio `true`). `20261026120000_ubicacion_del_fichaje` y `20261130120000_plan_por_confirmar` **corrieron el 30-11-2026**, verificadas desde afuera por sus columnas: con esas son **las 20**. `20261216120000_tareas_diarias` **corrió el 16-12-2026**, verificada desde afuera por sus dos tablas: son **las 21**. `20261216130000_registros_de_comidas` **corrió ese mismo día**, verificada igual: son **las 22**. Se corren a mano en el editor SQL; no hay integración automática, así que esta línea se actualiza al correr una nueva. |
@@ -3060,6 +3060,15 @@ Para que no vuelva a pasar: no subir cada commit a todas las ramas; la
 demo y la rama de la sesión se ponen al día una vez, al final. Un push
 nuevo a `main` cuando se levante el tope lo publica; también sirve
 *Redeploy* en el panel de Vercel. El código no hay que tocarlo.
+
+Esa misma noche la dueña **pasó el equipo de Vercel a Pro**, con un tope
+de gasto de US$20, y pidió publicar la demo. *Redeploy* no servía: las dos
+publicaciones frenadas nunca existieron, así que no había qué volver a
+publicar; lo que las dispara es un push nuevo (o *Create Deployment* en el
+panel, con el nombre de la rama). El proyecto viejo `lapatoteca2-deprecar`
+sigue conectado al repo y construye cada push por segunda vez: con el plan
+pagado eso ya no es solo cupo, es plata (paso 10 de "Lo que falta hacer
+afuera").
 
 #### Dónde quedamos (11-11-2026)
 
