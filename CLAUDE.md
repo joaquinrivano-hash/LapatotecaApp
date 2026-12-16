@@ -3015,9 +3015,10 @@ historial pero su contenido ya entró; estas tres no:
 **El 16-12, el retiro tarde con la regla del 11-11.** Al revisar las
 ramas apareció que la regla publicada ($1.000 por hora, 15 minutos de
 gracia) no era la última que la dueña había pedido; le pregunté cuál
-valía y eligió la del 11-11. **Publicado el 16-12**, con su permiso
-("sí, publica las tres"), junto con las comidas del cuidador. No toca la
-base. Tres cosas que cambiaron al publicarlo:
+valía y eligió la del 11-11. **Subido a `main` el 16-12**, con su permiso
+("sí, publica las tres"), junto con las comidas del cuidador; **Vercel no
+lo publicó** (ver "El 16-12, Vercel dejó de publicar", abajo). No toca la
+base. Tres cosas que cambian al publicarse:
 
 - **Lo que ya se decidió no cambia**: un retiro tarde cobrado o perdonado
   queda como está. Lo que sigue sin decidir se recalcula con la regla
@@ -3030,20 +3031,35 @@ base. Tres cosas que cambiaron al publicarlo:
   ($5.000); el de Rocco, con plan, sigue perdonado.
 
 **El 16-12, las comidas del cuidador.** La dueña pidió una sección con
-las comidas que hay que dar. **Publicado el 16-12**, con su permiso. No
-toca la base. Ver "Las comidas del día".
+las comidas que hay que dar. **Subido a `main` el 16-12**, con su
+permiso, y sin publicar todavía por el tope de Vercel. No toca la base.
+Ver "Las comidas del día".
 Cierra E3 de la lista del 11-11. De paso, las tres pestañas de Hoy ("Por
 llegar", "Adentro", "Se fueron") se salían 3 px en un teléfono de 320 de
 ancho y se les achicó el margen.
 
 **El 16-12, marcar si comió.** La dueña pidió poder marcar si cada perro
 comió, y si no, dejarlo pendiente como tarea o anotar la parte que comió.
-**Publicado el 16-12**, con su permiso y después de que corrió su
+**Subido a `main` el 16-12**, con su permiso y después de que corrió su
 migración `20261216130000_registros_de_comidas` (verificada desde afuera
 antes de subir). Ver "Marcar si comió". 1.322 tests y 169 comprobaciones
-de aislamiento en verde. `main`, `pruebas` y `prueba/demo` quedaron
-iguales. Falta que la dueña lo pruebe con una cuenta real: las pantallas
-del cuidador no se pueden abrir sin sesión.
+de aislamiento en verde. Falta que Vercel lo publique (abajo) y que la
+dueña lo pruebe con una cuenta real: las pantallas del cuidador no se
+pueden abrir sin sesión.
+
+**El 16-12, Vercel dejó de publicar.** El push a `main` de las 22:17 UTC
+(`17df3e6`) quedó con el estado "Deployment rate limited — retry in 24
+hours": el tope diario de publicaciones del plan. **Producción sigue en
+`2b1fa02`**, verificado desde afuera: la portada todavía dice "valor
+hotel" y el JS trae `horaFueraDeHorario`. La demo sí alcanzó a publicarse
+con el marcado de comidas (`6addbc6`). Es lo del paso 0 de "Lo que falta
+hacer afuera", y esta vez la causa está a la vista: ese día hubo decenas
+de pushes, y **cada uno se subía a cuatro ramas** —la de la sesión,
+`pruebas`, `main` y `prueba/demo`—, o sea cuatro publicaciones por cambio.
+Para que no vuelva a pasar: no subir cada commit a todas las ramas; la
+demo y la rama de la sesión se ponen al día una vez, al final. Un push
+nuevo a `main` cuando se levante el tope lo publica; también sirve
+*Redeploy* en el panel de Vercel. El código no hay que tocarlo.
 
 #### Dónde quedamos (11-11-2026)
 
@@ -3596,11 +3612,13 @@ tema tiene su explicación más arriba en este archivo.
   Publicado el 16-12, con su migración corrida.
 - **El retiro tarde con la regla del 11-11** (16-12): con plan, $500 cada
   media hora entre las 19:00 y las 21:00; pasadas las 21:00, $5.000 para
-  todos; sin gracia (ver "Jardín"). Publicado el 16-12.
+  todos; sin gracia (ver "Jardín"). En `main` desde el 16-12; falta que
+  Vercel lo publique.
 - **Las comidas del día** (16-12): qué hay que servirle a cada perro que
   está en la casa, comida por comida, desde una tarjeta de Hoy, y marcar
   si comió, si comió una parte o si queda pendiente como tarea (ver "Las
-  comidas del día"). Publicado el 16-12, con su migración corrida.
+  comidas del día"). En `main` desde el 16-12, con su migración corrida;
+  falta que Vercel lo publique.
 
 ## 6. Comandos
 
