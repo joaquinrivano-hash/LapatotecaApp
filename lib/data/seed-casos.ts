@@ -380,7 +380,11 @@ export function generarSeedDeCasos(hoy: FechaISO = hoyISO()): DatosPatoteca {
     estadiasJardin.push(estadia);
 
     const recargo = finReal
-      ? calcularRecargoFueraDeHorario(inicioReal ?? inicioProgramado, finReal).monto
+      ? calcularRecargoFueraDeHorario(
+          inicioReal ?? inicioProgramado,
+          finReal,
+          origen,
+        ).monto
       : 0;
     const jornada = cotizacion.total - recargo;
     const estadoDelCobro = datos.cobroDelDia ?? "pagado";
@@ -1113,8 +1117,9 @@ export function generarSeedDeCasos(hoy: FechaISO = hoyISO()): DatosPatoteca {
         desde: "08:00",
         hasta: "17:30",
         llego: variar(n, ["07:50", "08:05", "08:00", "08:10"] as const),
-        // Una vez lo buscaron tarde, y se perdonó: el recargo quedó como
-        // cobro en cero, que es la constancia de que alguien lo decidió.
+        // Una vez lo buscaron tarde, y se perdonó: con plan el retiro
+        // tarde corre desde las 19:00, y el recargo quedó como cobro en
+        // cero, que es la constancia de que alguien lo decidió.
         salio: tarde ? "19:40" : variar(n, ["17:20", "17:35", "17:30"] as const),
         recargo: tarde ? "perdonado" : undefined,
         quienMarco: variar(n, STAFF),
@@ -1217,15 +1222,16 @@ export function generarSeedDeCasos(hoy: FechaISO = hoyISO()): DatosPatoteca {
 
   /* ── Ayer ───────────────────────────────────────────────────────── */
 
-  // Maia salió a las 19:50: el recargo está en la cola de Administración,
-  // que decide si lo cobra o lo perdona.
+  // Maia salió a las 21:20. Vino con un día suelto, que alcanza hasta el
+  // fin de la atención: pasadas las 21:00 es el cargo fijo, y está en la
+  // cola de Administración, que decide si lo cobra o lo perdona.
   diaDeJardin({
     perro: maia,
     dia: -1,
     desde: "09:00",
     hasta: "18:30",
     llego: "09:10",
-    salio: "19:50",
+    salio: "21:20",
     quienMarco: "Jorge",
     estado: "finalizada",
     agendadoAntes: 4,

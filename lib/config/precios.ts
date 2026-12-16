@@ -68,8 +68,14 @@ export const PRECIOS = {
     jornadaCorta: 10_000,
     jornadaMedia: 16_000,
     jornadaLarga: 18_000,
-    /** Por hora iniciada después del cierre, según el check-out real. */
-    horaFueraDeHorario: 1_000,
+    /**
+     * Retiro tarde, según la salida real (lo decide Administración). Con
+     * plan, cada bloque de 30 minutos entre el cierre del jardín y el fin de
+     * la atención; con plan o sin plan, un cargo fijo pasado el fin de la
+     * atención. Los bloques y las horas están en `negocio.ts`.
+     */
+    recargoPlanPorBloque: 500,
+    recargoDespuesDeAtencion: 5_000,
   },
 
   planes: {

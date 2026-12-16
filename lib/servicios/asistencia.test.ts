@@ -168,33 +168,47 @@ describe("check-out de jardín", () => {
   });
 
   it("calcula el retiro tarde desde la hora real, pero no lo cobra", async () => {
+    // Un día suelto: el cargo fijo de después de las 21:00.
     await registrarLlegadaJardin(repo, "est-001", en("08:00"));
-    const { recargo, horasFueraDeHorario } = await registrarSalidaJardin(
+    const { recargo, minutosDeAtraso, atrasoDesde } = await registrarSalidaJardin(
       repo,
       "est-001",
-      en("20:30"),
+      en("21:30"),
     );
 
-    expect(horasFueraDeHorario).toBe(2);
-    expect(recargo).toBe(2_000);
+    expect(minutosDeAtraso).toBe(30);
+    expect(atrasoDesde).toBe("21:00");
+    expect(recargo).toBe(5_000);
     // Queda calculado y a la espera: cobrarlo o perdonarlo lo decide
     // Administración, no quien está entregando al perro en la puerta.
     expect(await repo.pagos.listar()).toEqual([]);
   });
 
-  it("los 15 minutos de gracia no se cobran", async () => {
+  it("el día suelto no tiene retiro tarde hasta las 21:00", async () => {
     await registrarLlegadaJardin(repo, "est-001", en("08:00"));
-    const { recargo } = await registrarSalidaJardin(repo, "est-001", en("19:10"));
-    expect(recargo).toBe(0);
+    const salida = await registrarSalidaJardin(repo, "est-001", en("20:30"));
+    expect(salida.recargo).toBe(0);
+    // Sin recargo no hay atraso que avisarle al cuidador.
+    expect(salida.minutosDeAtraso).toBe(0);
   });
 
-  it("con plan el recargo se calcula igual: el pack cubre el día, no el atraso", async () => {
+  it("con plan se cuenta desde el cierre: el pack cubre el horario del jardín", async () => {
     montar({ estadiasJardin: [estadia("plan")], planes: [PLAN] });
     await registrarLlegadaJardin(repo, "est-001", en("08:00"));
-    const { recargo } = await registrarSalidaJardin(repo, "est-001", en("20:30"));
+    const salida = await registrarSalidaJardin(repo, "est-001", en("20:30"));
 
-    expect(recargo).toBe(2_000);
+    // Tres bloques de media hora desde las 19:00.
+    expect(salida.recargo).toBe(1_500);
+    expect(salida.minutosDeAtraso).toBe(90);
+    expect(salida.atrasoDesde).toBe("19:00");
     expect(await repo.pagos.listar()).toEqual([]);
+  });
+
+  it("con plan no hay gracia: diez minutos tarde ya quedan anotados", async () => {
+    montar({ estadiasJardin: [estadia("plan")], planes: [PLAN] });
+    await registrarLlegadaJardin(repo, "est-001", en("08:00"));
+    const { recargo } = await registrarSalidaJardin(repo, "est-001", en("19:10"));
+    expect(recargo).toBe(500);
   });
 
   it("cerrar dos veces deja la última hora, y sigue sin cobrar nada", async () => {
@@ -203,11 +217,11 @@ describe("check-out de jardín", () => {
     const { estadia: cerrada, recargo } = await registrarSalidaJardin(
       repo,
       "est-001",
-      en("20:30"),
+      en("21:30"),
     );
 
-    expect(cerrada.finReal).toBe(en("20:30"));
-    expect(recargo).toBe(2_000);
+    expect(cerrada.finReal).toBe(en("21:30"));
+    expect(recargo).toBe(5_000);
     expect(await repo.pagos.listar()).toEqual([]);
   });
 
@@ -372,9 +386,9 @@ describe("ingreso no planificado", () => {
     const { recargo } = await registrarSalidaJardin(
       repo,
       estadia.id,
-      en("20:30"),
+      en("21:30"),
     );
-    expect(recargo).toBe(2_000);
+    expect(recargo).toBe(5_000);
   });
 
   it("no deja registrar dos veces al mismo perro el mismo día", async () => {
@@ -772,19 +786,19 @@ describe("marcar a destiempo", () => {
     // recargo. Escribir el campo a mano habría dejado la hora corregida y el
     // cobro con el número viejo.
     await registrarLlegadaJardin(repo, "est-001", en("08:00"));
-    const marcadoTarde = await registrarSalidaJardin(repo, "est-001", en("20:30"));
-    expect(marcadoTarde.recargo).toBe(2_000);
+    const marcadoTarde = await registrarSalidaJardin(repo, "est-001", en("21:30"));
+    expect(marcadoTarde.recargo).toBe(5_000);
 
-    // En realidad se lo llevaron a las 17:30; el cuidador marcó a las 20:30.
+    // En realidad se lo llevaron a las 17:30; el cuidador marcó a las 21:30.
     const corregido = await registrarSalidaJardin(
       repo,
       "est-001",
-      en("20:30"),
+      en("21:30"),
       en("17:30"),
     );
     expect(corregido.recargo).toBe(0);
     expect(corregido.estadia.finReal).toBe(en("17:30"));
-    expect(corregido.estadia.finMarcadoEn).toBe(en("20:30"));
+    expect(corregido.estadia.finMarcadoEn).toBe(en("21:30"));
     expect(corregido.estadia.cotizacion?.total).toBe(18_000);
   });
 
@@ -915,30 +929,33 @@ describe("el perro que llega sin reserva, marcado a destiempo", () => {
   it("el retiro cotiza con la llegada corregida", async () => {
     const { estadia } = await ingresar();
     await registrarLlegadaJardin(repo, estadia.id, en("20:50"), en("15:00"));
-    const salida = await registrarSalidaJardin(repo, estadia.id, en("20:55"));
+    const salida = await registrarSalidaJardin(repo, estadia.id, en("21:30"));
 
+    // De las 15:00 a las 21:30: tramo medio, y el cargo fijo por irse
+    // pasadas las 21:00.
     expect(salida.estadia.cotizacion?.lineas.map((l) => l.monto)).toEqual([
-      16_000, 2_000,
+      16_000, 5_000,
     ]);
-    expect(salida.horasFueraDeHorario).toBe(2);
+    expect(salida.minutosDeAtraso).toBe(30);
   });
 
   it("corregir la llegada de un perro que ya se fue no lo trae de vuelta", async () => {
     const { estadia } = await ingresar();
-    await registrarSalidaJardin(repo, estadia.id, en("20:55"));
+    await registrarSalidaJardin(repo, estadia.id, en("21:30"));
 
     const corregida = await registrarLlegadaJardin(
       repo,
       estadia.id,
-      en("21:00"),
+      en("21:40"),
       en("15:00"),
     );
 
     expect(corregida.estado).toBe("finalizada");
-    expect(corregida.finReal).toBe(en("20:55"));
-    // Y el cobro no se queda con el número de antes.
+    expect(corregida.finReal).toBe(en("21:30"));
+    // Y el cobro no se queda con el número de antes: con la llegada real
+    // vino en horario, así que irse pasadas las 21:00 sí tiene su cargo.
     expect(corregida.cotizacion?.lineas.map((l) => l.monto)).toEqual([
-      16_000, 2_000,
+      16_000, 5_000,
     ]);
   });
 
@@ -974,7 +991,7 @@ describe("el perro que llega sin reserva, marcado a destiempo", () => {
     const { estadia } = await ingresar();
     const salida = await registrarSalidaJardin(repo, estadia.id, en("22:10"));
 
-    expect(salida.horasFueraDeHorario).toBe(0);
+    expect(salida.minutosDeAtraso).toBe(0);
     expect(salida.recargo).toBe(0);
     expect(salida.estadia.cotizacion?.lineas).toHaveLength(1);
     expect(salida.estadia.cotizacion?.total).toBe(10_000);

@@ -82,6 +82,14 @@ function cerrada(finReal: string, id = "est-001"): EstadiaJardin {
   };
 }
 
+/**
+ * La misma jornada, de un perro con plan: es el que paga el retiro tarde
+ * desde el cierre del jardín. El día suelto recién desde las 21:00.
+ */
+function conPlan(finReal: string, id = "est-001"): EstadiaJardin {
+  return { ...cerrada(finReal, id), origen: "plan" };
+}
+
 function reservaCerrada(finReal: string): ReservaHotel {
   return {
     id: "res-001",
@@ -118,14 +126,15 @@ function montar(datos: Partial<DatosPatoteca>) {
   repo = crearRepositorioLocal({ almacen });
 }
 
-beforeEach(() => montar({ estadiasJardin: [cerrada("20:30")] }));
+beforeEach(() => montar({ estadiasJardin: [conPlan("20:30")] }));
 
 describe("el recargo fuera de horario espera una decisión", () => {
-  it("aparece en la cola con sus horas y su monto", async () => {
+  it("aparece en la cola con la hora del retiro y su monto", async () => {
+    // Con plan, de las 19:00 a las 20:30 son tres bloques de media hora.
     const cola = await recargosPorDecidir(repo);
     expect(cola).toHaveLength(1);
-    expect(cola[0].horas).toBe(2);
-    expect(cola[0].monto).toBe(2_000);
+    expect(cola[0].retiro).toBe(en("20:30"));
+    expect(cola[0].monto).toBe(1_500);
   });
 
   it("un retiro a la hora no aparece", async () => {
@@ -133,14 +142,25 @@ describe("el recargo fuera de horario espera una decisión", () => {
     expect(await recargosPorDecidir(repo)).toEqual([]);
   });
 
-  it("los 15 minutos de gracia tampoco", async () => {
-    montar({ estadiasJardin: [cerrada("19:10")] });
+  it("con plan no hay gracia: diez minutos tarde ya esperan una decisión", async () => {
+    // La dueña prefiere ver cada retiro tarde y perdonarlo ella.
+    montar({ estadiasJardin: [conPlan("19:10")] });
+    const cola = await recargosPorDecidir(repo);
+    expect(cola.map((r) => r.monto)).toEqual([500]);
+  });
+
+  it("el día suelto no entra hasta pasadas las 21:00", async () => {
+    montar({ estadiasJardin: [cerrada("20:30")] });
     expect(await recargosPorDecidir(repo)).toEqual([]);
+
+    montar({ estadiasJardin: [cerrada("21:20")] });
+    const cola = await recargosPorDecidir(repo);
+    expect(cola.map((r) => r.monto)).toEqual([5_000]);
   });
 
   it("una jornada todavía abierta no se decide", async () => {
     montar({
-      estadiasJardin: [{ ...cerrada("20:30"), estado: "presente", finReal: undefined }],
+      estadiasJardin: [{ ...conPlan("20:30"), estado: "presente", finReal: undefined }],
     });
     expect(await recargosPorDecidir(repo)).toEqual([]);
   });
@@ -151,7 +171,7 @@ describe("cobrarlo", () => {
     const pago = await cobrarRecargo(repo, "est-001", en("21:00"));
 
     expect(pago.concepto).toBe("recargo_jardin");
-    expect(pago.monto).toBe(2_000);
+    expect(pago.monto).toBe(1_500);
     expect(pago.estado).toBe("pendiente");
     expect(await recargosPorDecidir(repo)).toEqual([]);
   });
@@ -550,8 +570,8 @@ describe("agrupado por dueño", () => {
     montar({
       perros: [PELUSA, OTRO_PERRO],
       estadiasJardin: [
-        cerrada("20:30", "est-001"),
-        { ...cerrada("21:30", "est-002"), perroId: OTRO_PERRO.id },
+        conPlan("20:30", "est-001"),
+        { ...conPlan("21:30", "est-002"), perroId: OTRO_PERRO.id },
       ],
     });
 
@@ -559,7 +579,9 @@ describe("agrupado por dueño", () => {
     expect(grupos).toHaveLength(1);
     expect(grupos[0].cliente.nombre).toBe("Javiera");
     expect(grupos[0].pendientes).toHaveLength(2);
-    expect(grupos[0].total).toBe(2_000 + 3_000);
+    // Uno se fue a las 20:30 (tres bloques) y el otro a las 21:30 (los
+    // cuatro bloques y el cargo fijo de después de las 21:00).
+    expect(grupos[0].total).toBe(1_500 + 7_000);
   });
 
   it("no mezcla dueños distintos", async () => {
@@ -567,8 +589,8 @@ describe("agrupado por dueño", () => {
       clientes: [CLIENTE, OTRO_CLIENTE],
       perros: [PELUSA, PERRO_AJENO],
       estadiasJardin: [
-        cerrada("20:30", "est-001"),
-        { ...cerrada("20:30", "est-002"), perroId: PERRO_AJENO.id, clienteId: OTRO_CLIENTE.id },
+        conPlan("20:30", "est-001"),
+        { ...conPlan("20:30", "est-002"), perroId: PERRO_AJENO.id, clienteId: OTRO_CLIENTE.id },
       ],
     });
 
@@ -579,7 +601,7 @@ describe("agrupado por dueño", () => {
 
   it("junta tipos distintos del mismo dueño", async () => {
     montar({
-      estadiasJardin: [cerrada("20:30")],
+      estadiasJardin: [conPlan("20:30")],
       reservasHotel: [reservaCerrada("10:00")],
     });
 
@@ -588,7 +610,7 @@ describe("agrupado por dueño", () => {
       "recargo",
       "saldo_hotel",
     ]);
-    expect(grupo.total).toBe(2_000 + 24_000);
+    expect(grupo.total).toBe(1_500 + 24_000);
   });
 
   it("ordena por lo que lleva más tiempo esperando", async () => {
@@ -597,9 +619,9 @@ describe("agrupado por dueño", () => {
       clientes: [CLIENTE, OTRO_CLIENTE],
       perros: [PELUSA, PERRO_AJENO],
       estadiasJardin: [
-        { ...cerrada("20:30", "est-001"), fecha: "2026-06-20" },
+        { ...conPlan("20:30", "est-001"), fecha: "2026-06-20" },
         {
-          ...cerrada("20:30", "est-002"),
+          ...conPlan("20:30", "est-002"),
           fecha: "2026-06-10",
           perroId: PERRO_AJENO.id,
           clienteId: OTRO_CLIENTE.id,
@@ -613,7 +635,7 @@ describe("agrupado por dueño", () => {
 
   it("cobrarPendiente resuelve cualquiera de los tres tipos", async () => {
     montar({
-      estadiasJardin: [cerrada("20:30")],
+      estadiasJardin: [conPlan("20:30")],
       reservasHotel: [reservaCerrada("10:00")],
     });
 
@@ -698,7 +720,7 @@ describe("las devoluciones que todavía no salen", () => {
 });
 
 describe("avisarle al dueño del cobro que no pidió", () => {
-  beforeEach(() => montar({ estadiasJardin: [cerrada("20:30")] }));
+  beforeEach(() => montar({ estadiasJardin: [conPlan("20:30")] }));
 
   it("sin canal cobra igual: un mensaje que no sale no frena un cobro", async () => {
     const [grupo] = await cobrosPendientesPorCliente(repo);
@@ -720,7 +742,7 @@ describe("avisarle al dueño del cobro que no pidió", () => {
     const [mensaje] = await repo.mensajes.listar();
     expect(mensaje.plantilla).toBe("cobro_emitido");
     expect(mensaje.vistaPrevia).toContain("retiro fuera de horario");
-    expect(mensaje.vistaPrevia).toContain("$2.000");
+    expect(mensaje.vistaPrevia).toContain("$1.500");
     expect(mensaje.vistaPrevia).toContain("Javiera");
     // Queda amarrado al cobro: desde la bandeja se puede llegar a él.
     expect(mensaje.referencia).toEqual({
@@ -893,15 +915,17 @@ describe("servicios por confirmar", () => {
 });
 
 describe("el día y el retiro tarde se cobran por caminos distintos", () => {
-  // El perro sin reserva que llegó a las 15:00 y se fue a las 20:55.
+  // El perro sin reserva que llegó a las 15:00 y se fue a las 21:30: paga
+  // su día por las horas que estuvo, y el cargo fijo por irse pasadas las
+  // 21:00 espera su decisión.
   function sinReservaYTarde(indicePerro = 0): EstadiaJardin {
     return {
-      ...cerrada("20:55"),
+      ...cerrada("21:30"),
       inicioProgramado: en("15:00"),
       inicioReal: en("15:00"),
       cotizacion: calcularPrecioJardin({
         inicio: en("15:00"),
-        fin: en("20:55"),
+        fin: en("21:30"),
         origen: "dia_suelto",
         indicePerro,
       }),
@@ -915,12 +939,12 @@ describe("el día y el retiro tarde se cobran por caminos distintos", () => {
     expect(dia.monto).toBe(16_000);
 
     const [recargo] = await recargosPorDecidir(repo);
-    expect(recargo.monto).toBe(2_000);
+    expect(recargo.monto).toBe(5_000);
   });
 
   it("al dueño se le suma una sola vez", async () => {
     const [dueno] = await cobrosPendientesPorCliente(repo);
-    expect(dueno.total).toBe(18_000);
+    expect(dueno.total).toBe(21_000);
   });
 
   it("emitir el día no cobra el recargo, que sigue esperando", async () => {

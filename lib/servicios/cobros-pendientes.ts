@@ -156,19 +156,21 @@ export async function confirmarServicio(
 
 export interface RecargoPorDecidir {
   estadia: EstadiaJardin;
-  horas: number;
   monto: number;
+  /** A qué hora se fue de verdad: es lo que se mira para decidir. */
+  retiro: InstanteISO;
 }
 
 /** El recargo que le corresponde a una estadía ya cerrada, si lo hubo. */
-function recargoDe(estadia: EstadiaJardin): { horas: number; monto: number } {
-  if (!estadia.finReal) return { horas: 0, monto: 0 };
+function recargoDe(estadia: EstadiaJardin): { monto: number } {
+  if (!estadia.finReal) return { monto: 0 };
   const inicio = estadia.inicioReal ?? estadia.inicioProgramado;
-  const { horas, monto } = calcularRecargoFueraDeHorario(
+  const { monto } = calcularRecargoFueraDeHorario(
     inicio,
     estadia.finReal,
+    estadia.origen,
   );
-  return { horas, monto };
+  return { monto };
 }
 
 /**
@@ -191,9 +193,13 @@ export async function recargosPorDecidir(
 
   return estadias
     .filter((e) => e.estado === "finalizada" && !yaDecidido(pagos, e.id))
-    .map((estadia) => ({ estadia, ...recargoDe(estadia) }))
-    .filter((r) => r.monto > 0)
-    .sort((a, b) => (a.estadia.finReal ?? "").localeCompare(b.estadia.finReal ?? ""));
+    .flatMap((estadia) => {
+      const { monto } = recargoDe(estadia);
+      return monto > 0 && estadia.finReal
+        ? [{ estadia, monto, retiro: estadia.finReal }]
+        : [];
+    })
+    .sort((a, b) => a.retiro.localeCompare(b.retiro));
 }
 
 async function decidirRecargo(
@@ -641,8 +647,8 @@ export interface Pendiente {
   perroId: ID;
   fecha: FechaISO;
   monto: number;
-  /** Solo en el recargo: cuántas horas pasadas del cierre. */
-  horas?: number;
+  /** Solo en el retiro tarde: a qué hora se fue de verdad. */
+  retiro?: InstanteISO;
   /** Solo en la llegada fuera de horario: a qué hora llegó de verdad. */
   llegada?: InstanteISO;
 }
@@ -677,13 +683,13 @@ export async function cobrosPendientesPorCliente(
   ]);
 
   const pendientes: Pendiente[] = [
-    ...recargos.map(({ estadia, horas, monto }) => ({
+    ...recargos.map(({ estadia, monto, retiro }) => ({
       tipo: "recargo" as const,
       referenciaId: estadia.id,
       perroId: estadia.perroId,
       fecha: estadia.fecha,
       monto,
-      horas,
+      retiro,
     })),
     ...llegadas.map(({ referenciaId, perroId, fecha, monto, llegada }) => ({
       tipo: "llegada" as const,

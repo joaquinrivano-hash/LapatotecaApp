@@ -75,12 +75,28 @@ Se validan antes de permitir cualquier reserva:
 - Horario **7:00–19:00**.
 - Tarifa por tiempo, tres tramos: **menos de 4 h $10.000**, **entre 4 y 8 h
   inclusive $16.000**, **más de 8 h $18.000**.
-- **Fuera de horario**: $1.000 por hora iniciada después de las 19:00, con 15
-  minutos de gracia, calculado desde el **check-out real** registrado por staff.
-  **No se cobra solo**: queda calculado esperando que Administración decida si
-  lo cobra o lo perdona. Ver "Quién cobra, y cuándo".
+- **Retiro tarde**, calculado desde el **check-out real** registrado por
+  staff. Lo definió la dueña el 11-11-2026 y lo confirmó el 16-12, cuando
+  hubo que elegir entre esta regla y la de $1.000 por hora que estaba
+  publicada:
+  - **Con plan**: $500 por cada bloque de 30 minutos o fracción entre las
+    19:00 y las 21:00. Pasadas las 21:00 se suman **$5.000** fijos.
+  - **Día suelto y día de prueba**: nada entre las 19:00 y las 21:00.
+    Pasadas las 21:00, los mismos $5.000.
+  - **Sin minutos de gracia.** Con plan, salir a las 19:01 ya es un bloque:
+    la dueña prefiere ver cada retiro tarde y perdonarlo ella.
+  - Por qué distinto: el plan sale más barato por día y cubre el horario
+    del jardín; el día suelto se paga a precio completo y alcanza hasta el
+    fin de la atención.
+  **No se cobra solo**: queda calculado esperando que Administración decida
+  si lo cobra o lo perdona. Ver "Quién cobra, y cuándo".
   **Es del perro que vino en horario**: el que llegó con el jardín ya
   cerrado paga las horas que estuvo, como un día suelto, y no este recargo.
+  Los montos viven en `PRECIOS.jardin` (`recargoPlanPorBloque`,
+  `recargoDespuesDeAtencion`), las horas en `NEGOCIO.jardin`
+  (`horaFinAtencion`, `minutosBloqueRecargo`, `minutosGracia`) y la regla
+  en `calcularRecargoFueraDeHorario`, que recibe con qué vino el perro. No
+  tocó la base: el retiro no pasa por SQL.
 
 ### Llegar fuera del horario de atención
 
@@ -611,10 +627,13 @@ monto: lo que se añeja es lo que se termina no cobrando.
 Y "Perdonar" aparece **solo en el recargo**. Un saldo de hotel o un día ya
 usado no son una decisión, son una deuda.
 
-En `/staff` el cierre avisa el atraso **en horas, sin el monto**: hay que
-conversarlo con el dueño que está ahí parado, pero poner un precio en esa
-pantalla convertiría la entrega del perro en una negociación con alguien que
-no tiene nada que decidir.
+En `/staff` el cierre avisa el atraso **en tiempo, sin el monto** —"40 min
+después de las 19:00" con plan, "después de las 21:00" en el día suelto—:
+hay que conversarlo con el dueño que está ahí parado, pero poner un precio
+en esa pantalla convertiría la entrega del perro en una negociación con
+alguien que no tiene nada que decidir. Sin recargo no hay aviso: el día
+suelto que se va a las 20:00 es un retiro normal. En Pagos la fila dice la
+hora ("Retiro tarde, a las 21:20"), que es lo que se mira para perdonar.
 
 El seed emite los dos cobros por separado y **deja los retiros tarde del
 pasado ya decididos** —uno de cada seis perdonado—, porque la cola es para lo
@@ -2893,17 +2912,38 @@ historial pero su contenido ya entró; estas tres no:
   pero **hay que traerlo antes de conectar WhatsApp de verdad** —sin eso,
   cualquiera que llegue a la URL manda mensajes a costo de la casa—. La
   rama es vieja: se rehace sobre `pruebas`, no se fusiona tal cual.
-- **`prueba/horario-dia-suelto`** (11-11, un commit de otra sesión): otra
-  regla del retiro tarde —con plan, $500 cada media hora entre las 19:00
-  y las 21:00 y $5.000 después; el día suelto y el día de prueba, solo el
-  cargo fijo— y una cola "Se quedó más de lo reservado" para el día
-  suelto pagado por menos horas de las que estuvo. Dice que lo pidió la
-  dueña el 11-11. **Choca con lo publicado**: el retiro tarde sigue en
-  $1.000 por hora con 15 minutos de gracia, y el 2-12 ella definió el
-  recargo por LLEGAR de noche. Falta que diga cuál vale; no se fusiona
-  sin preguntarle.
+- **`prueba/horario-dia-suelto`** (11-11, un commit de otra sesión).
+  Traía dos cosas. **La regla del retiro tarde ya está**: la dueña la
+  confirmó el 16-12 y se rehízo sobre `pruebas` (ver "Jardín"), sin
+  fusionar la rama, que era anterior a los arreglos del 2-12. **Lo otro
+  sigue sin traer**: una cola "Se quedó más de lo reservado" para el día
+  suelto pagado por menos horas de las que el perro estuvo
+  (`calcularHorasDeMas`, concepto `horas_de_mas`), y las horas que el
+  dueño podría elegir al reservar (`horariosDeIngreso`,
+  `horariosDeSalida`). Van juntas y no sirven por separado: hoy el portal
+  reserva siempre de 7:00 a 19:00, que es el tramo más caro, así que no
+  hay día suelto que se quede "de más". La pantalla para elegir las horas
+  nunca se escribió. Falta que la dueña diga si quiere que el dueño elija
+  su horario —y pague el tramo que le toca—.
 - **`claude/tareas-del-dia`** (28-10): la versión larga de las tareas,
   guardada a propósito (ver "Las tareas diarias").
+
+**El 16-12, el retiro tarde con la regla del 11-11.** Al revisar las
+ramas apareció que la regla publicada ($1.000 por hora, 15 minutos de
+gracia) no era la última que la dueña había pedido; le pregunté cuál
+valía y eligió la del 11-11. Hecho en `pruebas`, **sin publicar**: falta
+su permiso. No toca la base. Tres cosas que tiene que saber quien lo
+publique:
+
+- **Lo que ya se decidió no cambia**: un retiro tarde cobrado o perdonado
+  queda como está. Lo que sigue sin decidir se recalcula con la regla
+  nueva, así que un día suelto retirado entre las 19:00 y las 21:00 sale
+  de la cola, y un perro con plan retirado entre las 19:00 y las 19:15
+  —antes dentro de la gracia— entra con $500.
+- **La portada cambia**: donde decía "$1.000 por hora" ahora dice la regla
+  nueva.
+- **La demo**: Maia se va a las 21:20 y es el retiro tarde por decidir
+  ($5.000); el de Rocco, con plan, sigue perdonado.
 
 #### Dónde quedamos (11-11-2026)
 

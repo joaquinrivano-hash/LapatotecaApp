@@ -91,7 +91,11 @@ export function CobrosPendientes() {
 const DUENOS_VISIBLES = 5;
 
 const QUE_ES: Record<Pendiente["tipo"], (p: Pendiente) => string> = {
-  recargo: (p) => `Retiro ${p.horas} h fuera de horario`,
+  // La hora a la vista: es lo que se mira para decidir si se perdona.
+  recargo: (p) =>
+    p.retiro
+      ? `Retiro tarde, a las ${formatearHora(p.retiro)}`
+      : "Retiro fuera de horario",
   llegada: (p) =>
     p.llegada
       ? `Llegó fuera de horario, a las ${formatearHora(p.llegada)}`

@@ -1,10 +1,14 @@
 /**
  * Precio del jardín.
  *
- * Día suelto: hasta 6 horas inclusive $10.000, más de 6 horas $18.000.
- * Si el perro viene con plan, la jornada ya está pagada y solo consume un día
- * del pack. El recargo fuera de horario se cobra igual, con plan o sin plan:
- * el pack cubre el día, no que lo pasen a buscar tarde.
+ * Día suelto: tres tramos por tiempo (menos de 4 h, entre 4 y 8 h, más de
+ * 8 h). Si el perro viene con plan, la jornada ya está pagada y solo consume
+ * un día del pack.
+ *
+ * El retiro tarde depende de con qué vino: el plan cubre el horario del
+ * jardín y paga por bloque desde el cierre; el día suelto alcanza hasta el
+ * fin de la atención. Pasada esa hora cuesta lo mismo para todos. Ver
+ * `calcularRecargoFueraDeHorario`.
  */
 
 import { NEGOCIO } from "@/lib/config/negocio";
@@ -80,46 +84,99 @@ const DETALLE_JORNADA: Record<TipoJornada, string> = {
 };
 
 export interface RecargoFueraDeHorario {
-  horas: number;
   monto: number;
-  /** Minutos pasados del cierre, incluyendo los de gracia. */
-  minutosPasados: number;
+  /** Minutos después de la hora desde la que corre el atraso (ver `desde`). */
+  minutosDeAtraso: number;
+  /**
+   * Desde qué hora corre el atraso: "19:00" con plan, "21:00" en el día
+   * suelto y el día de prueba. Es lo que se le dice al cuidador.
+   */
+  desde: string;
+  /** Con plan: bloques de 30 minutos entre el cierre y el fin de la atención. */
+  bloques: number;
+  /** Si además se pasó del fin de la atención, que tiene su cargo fijo. */
+  despuesDeAtencion: boolean;
 }
 
+const enPunto = (hora: number) => `${String(hora).padStart(2, "0")}:00`;
+
+const SIN_RECARGO = (desde: string): RecargoFueraDeHorario => ({
+  monto: 0,
+  minutosDeAtraso: 0,
+  desde,
+  bloques: 0,
+  despuesDeAtencion: false,
+});
+
 /**
- * Recargo por retiro tarde, medido contra el cierre del jardín y calculado
- * desde el check-out REAL. Los primeros 15 minutos son de gracia; después se
- * cobra cada hora iniciada.
+ * Recargo por retiro tarde, desde la salida REAL. Lo definió la dueña el
+ * 11-11-2026 y lo confirmó el 16-12:
+ *
+ * - **Con plan**: entre el cierre del jardín (19:00) y el fin de la
+ *   atención (21:00), $500 por cada bloque de 30 minutos o fracción.
+ *   Pasadas las 21:00 se suman $5.000 fijos.
+ * - **Día suelto y día de prueba**: entre las 19:00 y las 21:00 no hay
+ *   recargo. Pasadas las 21:00, los mismos $5.000.
+ *
+ * Por qué distinto: el plan sale más barato por día y lo que cubre es el
+ * horario del jardín; el día suelto se paga a precio completo y alcanza
+ * hasta el fin de la atención. Pasadas las 21:00 ya no se entrega ni se
+ * retira, así que cuesta lo mismo para todos.
+ *
+ * Nunca se cobra solo: queda calculado para que Administración lo cobre o
+ * lo perdone. Por eso no hay minutos de gracia: un minuto de más no le
+ * llega a nadie sin que alguien lo decida.
  *
  * **Es del perro que vino en horario.** El que llegó cuando el jardín ya
  * había cerrado no se "pasó" de nada: paga las horas que estuvo, como un
  * día suelto, y si llegó de noche, el recargo por llegada
- * (`recargo-llegada.ts`). Cobrarle además cada hora desde las 19:00 era
- * cobrarle horas en las que ni siquiera estaba.
+ * (`recargo-llegada.ts`).
  */
 export function calcularRecargoFueraDeHorario(
   inicio: InstanteISO,
   finReal: InstanteISO,
+  origen: OrigenEstadia,
 ): RecargoFueraDeHorario {
-  const cierre = instanteEn(
-    fechaISO(inicio),
-    NEGOCIO.jardin.horaCierre * 60,
+  const dia = fechaISO(inicio);
+  const { horaCierre, horaFinAtencion, minutosBloqueRecargo, minutosGracia } =
+    NEGOCIO.jardin;
+  const cierre = instanteEn(dia, horaCierre * 60);
+  const desde = enPunto(origen === "plan" ? horaCierre : horaFinAtencion);
+
+  if (minutosEntre(cierre, inicio) >= 0) return SIN_RECARGO(desde);
+
+  const pasadoDelCierre = minutosEntre(cierre, finReal);
+  const pasadoDeAtencion = minutosEntre(
+    instanteEn(dia, horaFinAtencion * 60),
+    finReal,
   );
-  if (minutosEntre(cierre, inicio) >= 0) {
-    return { horas: 0, monto: 0, minutosPasados: 0 };
+  const despuesDeAtencion = pasadoDeAtencion > minutosGracia;
+  const fijo = despuesDeAtencion ? PRECIOS.jardin.recargoDespuesDeAtencion : 0;
+
+  if (origen === "plan") {
+    if (pasadoDelCierre <= minutosGracia) return SIN_RECARGO(desde);
+    // Los bloques se cuentan solo hasta el fin de la atención: de ahí en
+    // adelante manda el cargo fijo, no más bloques.
+    const bloques = Math.ceil(
+      Math.min(pasadoDelCierre, (horaFinAtencion - horaCierre) * 60) /
+        minutosBloqueRecargo,
+    );
+    return {
+      monto: bloques * PRECIOS.jardin.recargoPlanPorBloque + fijo,
+      minutosDeAtraso: pasadoDelCierre,
+      desde,
+      bloques,
+      despuesDeAtencion,
+    };
   }
 
-  const minutosPasados = minutosEntre(cierre, finReal);
-
-  if (minutosPasados <= NEGOCIO.jardin.minutosGracia) {
-    return { horas: 0, monto: 0, minutosPasados: Math.max(0, minutosPasados) };
-  }
-
-  const horas = Math.ceil(minutosPasados / 60);
+  if (!despuesDeAtencion) return SIN_RECARGO(desde);
   return {
-    horas,
-    monto: horas * PRECIOS.jardin.horaFueraDeHorario,
-    minutosPasados,
+    monto: fijo,
+    minutosDeAtraso: pasadoDeAtencion,
+    desde,
+    bloques: 0,
+    despuesDeAtencion,
   };
 }
 
@@ -150,11 +207,15 @@ function lineasDeJardin(entrada: EntradaPrecioJardin): LineaCotizacion[] {
 
   if (entrada.retiroEstimado) return lineas;
 
-  const recargo = calcularRecargoFueraDeHorario(entrada.inicio, entrada.fin);
+  const recargo = calcularRecargoFueraDeHorario(
+    entrada.inicio,
+    entrada.fin,
+    entrada.origen,
+  );
   if (recargo.monto > 0) {
     lineas.push({
       concepto: CONCEPTO_FUERA_DE_HORARIO,
-      detalle: `${recargo.horas} h después del cierre (retiro ${formatearHora(entrada.fin)})`,
+      detalle: `Retiro a las ${formatearHora(entrada.fin)}`,
       monto: recargo.monto,
     });
   }
