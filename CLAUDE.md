@@ -2404,7 +2404,7 @@ el prototipo —datos del seed en el navegador y el selector "Soy cliente /
 Trabajo acá / Administro"—. Lo que la pone en modo prototipo no está en el
 código sino en Vercel: una variable `NEXT_PUBLIC_ORIGEN_DATOS=local` cargada
 **solo en Preview y solo para la rama `prueba/demo`**, que le gana a la
-general de Preview. La rama se puso al día con `main` el 16-12 (`ac20e7d`),
+general de Preview. La rama se puso al día con `main` el 16-12 (`2db13e8`),
 que es cuando pasó a partir con los 10 clientes de prueba de la sección 9.
 **Sin confirmar** que la dueña ya cargó la variable: si el link
 pide correo y contraseña en vez de mostrar el selector, la variable no está o
@@ -2668,7 +2668,7 @@ mano, porque no hay pasarela.
 **Después del corte, el 2-12-2026.** La dueña registró a un perro sin
 reserva a las 20:48 y corrigió la hora de llegada; revisando ese caso
 salieron cuatro errores del cobro del jardín, arreglados en `pruebas` y
-**sin publicar** (falta el permiso para subir a `main`): el recargo se
+**publicados el 16-12**: el recargo se
 cobraba dos veces en el día sin reserva, corregir la llegada no volvía a
 cotizar, corregirla después del retiro reabría la jornada, y el retiro
 perdía el descuento de segundo perro. Ver "La hora que pasó y la hora en
@@ -2676,12 +2676,12 @@ que se marcó" y "Quién cobra, y cuándo". No tocó la base.
 
 Ese mismo día la dueña definió el **recargo por llegar fuera del horario de
 atención** ($5.000, $8.000 y $12.000 desde las 21:00) y que el perro que
-llega con el jardín cerrado no paga retiro tarde. Hecho y en `pruebas`,
-también sin publicar. Ver "Llegar fuera del horario de atención", que deja
+llega con el jardín cerrado no paga retiro tarde. Hecho en `pruebas` y
+publicado el 16-12. Ver "Llegar fuera del horario de atención", que deja
 anotada una pregunta abierta: qué paga el que se queda a dormir.
 
-Y uno del hotel, **arreglado el 3-12 en `pruebas`** (`ae60eee`) y **sin
-publicar** —falta el permiso para subir a `main`—: al marcar la salida, la
+Y uno del hotel, **arreglado el 3-12 en `pruebas`** (`ae60eee`) y
+**publicado el 16-12**: al marcar la salida, la
 cotización se pisaba con una nueva cuyo `abono` era el 50% del total REAL, y el saldo se
 calculaba contra ese número y no contra lo que el dueño pagó. Reservó una
 noche ($24.000, abonó $12.000), se quedó dos ($48.000), y Pagos ofrecía
@@ -2689,9 +2689,8 @@ emitir $24.000 cuando el saldo es $36.000. Además el retiro cotizaba de
 cero, sin el descuento de segundo perro ni los paseos de 15 minutos. Ahora
 el abono se lee del cobro, el retiro re-cotiza conservando lo acordado, y
 los tests pasan por el flujo real. Ver "Quién cobra, y cuándo". No tocó la
-base. **Mientras no se publique, en producción el saldo de hotel sigue
-saliendo mal**: conviene no emitir saldos de estadías que cambiaron de
-largo sin revisar el número a mano.
+base. Como el abono se lee del cobro, desde que se publicó también salen
+bien las estadías que ya estaban cerradas.
 
 Dos cosas que salieron mirando esto y quedan para la dueña: si el perro se
 va antes y el abono cubre más que la estadía, hoy no se devuelve nada ni
@@ -2701,16 +2700,21 @@ se da cuando el hermano tiene un día de **jardín** ese día
 `hay_otro_perro_del_dueno`): dos hermanos que se quedan los dos en el hotel
 no lo reciben.
 
-**El 16-12 se publicó la demo con 10 clientes, sola.** La dueña eligió
-subir a `main` únicamente ese commit (`ac20e7d`, hijo directo de
-`2e0f145`) y no lo que está en `pruebas` desde el 2-12. Así que **los
-arreglos del cobro de arriba siguen sin publicar**: el recargo doble del
-día sin reserva, la llegada que no re-cotizaba, el recargo por llegar de
-noche y el saldo de hotel contra el abono. `main` quedó como ancestro de
-`pruebas`, sin divergencia: el día que haya permiso, pasar `pruebas` a
-`main` es un avance limpio. Se verificó desde afuera que producción
-sirve el código nuevo (el JS de `/ingresar` trae `casosDePrueba`), y
-`prueba/demo` quedó en el mismo commit.
+**El 16-12 se publicó todo `pruebas`, en dos tandas y con permiso de la
+dueña.** Primero la demo con 10 clientes, sola (`ac20e7d`, hijo directo de
+`2e0f145`); horas después, cuando lo pidió, los arreglos del cobro de
+arriba: el recargo doble del día sin reserva, la llegada que no
+re-cotizaba, el recargo por llegar de noche y el saldo de hotel contra el
+abono. `main` y `prueba/demo` quedaron en `2db13e8`, igual que `pruebas`
+salvo los commits que son solo de este archivo. Ninguna de las dos tandas
+tocó la base. Las dos se verificaron desde afuera: el JS de `/ingresar`
+trae `casosDePrueba`, y el de la portada trae `llegadaFueraDeHorario`,
+que antes de subir no estaba.
+
+Quedan dos preguntas para la dueña que salieron de estos arreglos: qué
+paga el perro que llega de noche sin reserva y se queda a dormir, y si
+se devuelve la diferencia cuando un perro de hotel se va antes y el
+abono cubre más que la estadía.
 
 #### Dónde quedamos (11-11-2026)
 
@@ -3231,6 +3235,13 @@ tema tiene su explicación más arriba en este archivo.
 - **La demo con 10 clientes de prueba** (03-12): un caso distinto en cada
   uno, con la línea de qué probar en el selector de ingreso, y `/admin/datos`
   que deja elegir entre esos casos y los 60 días de historia (ver sección 9).
+  Publicada el 16-12.
+- **El cobro del jardín y del hotel, al día con la hora real** (2 y 3-12,
+  publicado el 16-12): el día sin reserva y el retiro tarde se cobran por
+  separado, corregir la llegada vuelve a cotizar y no reabre la jornada,
+  el recargo por llegar después de las 21:00 es su propia cola en Pagos,
+  y el saldo de hotel se calcula contra el abono que se cobró (ver "Quién
+  cobra, y cuándo" y "Llegar fuera del horario de atención").
 
 ## 6. Comandos
 
