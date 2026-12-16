@@ -952,6 +952,14 @@ se volvería un baño del lunes sin que nadie lo tocara.
 
 El total del carrito dice **"Total referencial"**, por lo mismo que la nota.
 
+**Un toque, un pedido** (16-12). A diferencia del día y del hotel, que la
+base rechaza repetidos, dos servicios iguales son dos servicios: nada los
+ataja. El botón se apagaba recién después de cargar el módulo de reservas
+con un `await import(...)`, y en ese rato un segundo toque pedía el baño dos
+veces. Ahora el módulo va importado arriba y una marca (`useRef`) corta el
+segundo toque sin esperar el render: medido con dos clics en el mismo
+instante, antes nacían dos servicios y ahora uno.
+
 #### Y el dueño lo ve
 
 En "Lo que viene" de Mi cuenta, con la insignia **Servicio** y la línea
@@ -1144,6 +1152,17 @@ En Mi cuenta el día agendado **no es una alerta**: es lo que se esperaba que
 hiciera. Va en verde, sin triángulo, y cierra con "¡Te esperamos!". En el
 backoffice sí sigue siendo alerta, porque el perro todavía no es cliente.
 
+**Y cambia con el día** (16-12), porque decía "¡Te esperamos!" también
+después de la visita. `diaDePruebaParaElDueno` (`lib/servicios/evaluacion.ts`)
+lo dice en tres momentos: antes, el día, la hora y la invitación; con el
+perro en la casa, "Chispa está con nosotros en su día de prueba"; y
+pasado, "Su día de prueba fue el martes 15 de diciembre. Te contamos cómo
+le fue apenas lo revisemos". "Pasado" es lo mismo que la cola del veredicto
+(`situacionDelDiaDePrueba`): lo que Administración ya puede decidir es lo
+que el dueño ya hizo. No dice "vino", porque si nadie marcó la llegada la
+app no lo sabe. Y toma la jornada con `diaDePruebaVigente`, igual que la
+cola: antes buscaba la que calzara con la fecha de la ficha.
+
 **Cancelar y reprogramar**, con 24 horas de corte:
 
 | | Cancelar | Cambiar la fecha |
@@ -1214,6 +1233,15 @@ decidiendo. Se esconde sola cuando no hay nada.
 rechazo sin explicación no le sirve a nadie el día que alguien lo lea. La nota
 se guarda también al aprobar: "le costó la primera hora pero después jugó
 bien" es justo lo que el equipo quiere leer cuando el perro llegue.
+
+Hasta el 16-12 eso era cierto en el servicio y no en la pantalla: la fila
+pedía nota solo para rechazar. Ahora el campo está a la vista y es
+opcional —aprobar sigue siendo un toque—, y lo escrito pasa a ser el
+motivo si al final no se aprueba. **Y se lee en la ficha**, que antes no
+la mostraba en ningún lado: `DatosPerro` la agrega con `paraLaCasa`, que
+ponen la ficha del equipo y la del cliente en `/admin`. **La del dueño no
+la muestra**, por lo mismo que Mi cuenta no le escribe el motivo del
+rechazo.
 
 Solo entran los días que **ya pasaron**: uno agendado para el jueves no se
 evalúa el martes. Y la fecha que manda es la de la jornada, no la de la ficha:
@@ -1400,6 +1428,15 @@ Tres definiciones que se confunden fácil y están fijadas ahí:
 El ingreso se cuenta cuando se **emite** el cobro, no cuando se paga. Y
 `cuenta_mensual` no es una línea de ingreso: es una consolidación de cobros que
 ya están contados, sumarla los duplicaría.
+
+**Lo devuelto no es ingreso** (`cuentaComoIngreso`, 16-12). Un cobro
+`reembolsado` no suma, tenga el monto que tenga: con monto es plata que la
+casa devuelve o ya devolvió, y hasta esa fecha inflaba el ingreso del día,
+el ingreso por cupo y el reparto por línea. El día de prueba cancelado tarde
+y ya pagado sale bien solo: su cobro se reparte en uno pagado por el cargo y
+otro reembolsado por el resto, así que cuenta lo que la casa se quedó. La
+cobranza y la cuenta del día 1 no dependían de esto: miran solo lo
+pendiente.
 
 **La cuenta del día 1 es idempotente.** Emitir dos veces el mismo periodo sería
 cobrarle dos veces al cliente, así que si el periodo ya existe no se vuelve a
@@ -2653,11 +2690,12 @@ esperan confirmación:
 - El pack de más de 15 días contra el pase libre; los topes de 180 días y
   3 compras; el sexo fijo; el macho sin castrar; las fotos de productos.
 
-**Código que sigue**, sin decisiones de por medio: D4 (nota al aprobar),
-D5 ("¡Te esperamos!" después de la visita), C2 (lo devuelto contado como
-ingreso), C3 (doble toque en "Agendar servicio") y C4 con C6 (la tabla y
-el texto de los planes). Después, lo que hay que conversar antes de
-escribir: tareas del día (E1, con la rama `claude/tareas-del-dia`), la
+**Código que sigue**, sin decisiones de por medio: ~~D4 (nota al
+aprobar), D5 ("¡Te esperamos!" después de la visita), C2 (lo devuelto
+contado como ingreso), C3 (doble toque en "Agendar servicio") y C4 con C6
+(la tabla y el texto de los planes)~~ — hechos el 16-12 en
+`claude/sharp-planck-o62nz6`, **sin publicar**; C4 ya estaba en producción
+desde el 6-11. Después, lo que hay que conversar antes de escribir: tareas del día (E1, con la rama `claude/tareas-del-dia`), la
 pizarra (E4), comidas (E3), ventanas de reportes (E2) y WhatsApp de verdad.
 
 **Lo que no hay que dar por hecho:** el canal de mensajería en producción
@@ -2795,16 +2833,20 @@ ahí está copiado acá.
    acá sin un enlace", y el JS de `/reservar` trae "Tu plan está por
    confirmar" y "Plan reservado". `main` y `pruebas` quedaron iguales.
    Falta A6 (la plantilla del correo), que ya se puede hacer.
-2. **El tablero cuenta lo devuelto como ingreso** (`panel.ts` suma
-   `pago.monto` sin mirar el estado).
-3. **Tocar "Agendar servicio" dos veces crea dos servicios.** Ya no nacen
-   cobrados, pero sigue siendo un error.
-4. **La tabla de valores de la tarjeta PLANES de la landing** (P52 del
-   Excel de seguimiento: el título está, la tabla no).
+2. ~~**El tablero cuenta lo devuelto como ingreso**~~ — arreglado el
+   16-12 (`cuentaComoIngreso`), sin publicar.
+3. ~~**Tocar "Agendar servicio" dos veces crea dos servicios.**~~ —
+   arreglado el 16-12, sin publicar (ver "El carrito").
+4. ~~**La tabla de valores de la tarjeta PLANES de la landing**~~ — ya
+   estaba: entró el 6-11 (`6e0e20e`) y el 16-12 se verificó en
+   `lapatoteca.cl` (tramos y pase libre).
 5. **La cotización de los servicios no se compara en la base.** Hoy no
    importa —el precio lo confirma la casa—; el día que un servicio tenga
    precio firme, se cierra como el resto.
-6. **El texto de los planes, más descriptivo y cercano.** Lo pidió la dueña
+6. ~~**El texto de los planes, más descriptivo y cercano.**~~ — reescrito
+   el 16-12, sin publicar: primero para qué le sirve y cuál elegir, después
+   la regla, y que se activa con el pago. No dice desde cuántos días
+   conviene el pase libre, que es la decisión B abierta. Lo pidió la dueña
    el 11-11. Hoy explica la regla ("se paga por adelantado y vale hasta fin
    de mes…") pero no le cuenta al dueño para qué le sirve ni cuál le
    conviene. Revisar la tarjeta de planes de `/reservar` y la de la portada
@@ -2826,11 +2868,10 @@ arreglar todavía; cada uno se comprobó con datos, no leyendo):
    día de prueba, desde la fila del veredicto (ver "Y alguien tiene que
    cerrarlo"). Un día de jardín normal al que el perro no llega sigue sin
    pantalla que lo marque.
-4. **Aprobar no deja escribir la nota**, aunque este archivo dice que se
-   guarda también al aprobar: la fila solo pide nota para rechazar.
-5. **El dueño lee "¡Te esperamos!" después de haber venido.** Mientras
-   espera el veredicto, Mi cuenta sigue diciendo "Día de prueba el domingo
-   14 de junio a las 10:00. ¡Te esperamos!".
+4. ~~**Aprobar no deja escribir la nota**~~ — arreglado el 16-12, sin
+   publicar; y la nota ahora se lee en la ficha del equipo.
+5. ~~**El dueño lee "¡Te esperamos!" después de haber venido.**~~ —
+   arreglado el 16-12, sin publicar (`diaDePruebaParaElDueno`).
 6. **Lo que vio el equipo no llega a quien decide.** El cuidador marca
    llegada y salida y nada más; la tarjeta del veredicto muestra el perro,
    el dueño y las horas, pero no los incidentes ni los reportes del día.
@@ -2905,12 +2946,9 @@ producción, con `build`, `lint`, `test` y la prueba de aislamiento en verde.
   que no existe y la base rechaza el cobro~~ — arreglado el 6-11 con
   `comprar_en_tienda` (`lo_que_el_dueno_no_se_salta`, corrida el 11-11): la
   orden y su cobro nacen pendientes y el precio lo pone la vitrina.
-- **El tablero cuenta lo devuelto como ingreso.** `lib/servicios/panel.ts`
-  suma `pago.monto` sin mirar el estado, así que un cobro reembolsado con
-  monto —una devolución pendiente o ya hecha— infla el ingreso del día, el
-  ingreso por cupo y el reparto por línea. Viene de antes: el día de jardín
-  ya devolvía así. Lo correcto es probablemente no contar los `reembolsado`,
-  revisando antes que la cobranza y la cuenta del día 1 no dependan de eso.
+- ~~**El tablero cuenta lo devuelto como ingreso.**~~ — arreglado el
+  16-12 con `cuentaComoIngreso`: los `reembolsado` no suman, y se revisó
+  que la cobranza y la cuenta del día 1 no dependían de eso.
 - Las **decisiones de producto abiertas** de abajo.
 
 **Cómo retomar**: traer `main` y `pruebas`, correr `npm test`, leer esta
