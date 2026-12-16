@@ -39,6 +39,7 @@ import type {
   TipoPlan,
   Turno,
 } from "@/lib/types";
+import type { Escenario } from "@/lib/data/seed";
 import type { PoliticaDeCancelacion } from "@/lib/rules/dia-de-prueba";
 import type { DevolucionJardin } from "@/lib/rules/precio-jardin";
 
@@ -378,8 +379,18 @@ export interface DiaDeJardinCancelado {
 export interface SistemaRepo {
   /** Día de referencia con el que se generaron los datos actuales. */
   anclaje(): Promise<FechaISO>;
-  /** Borra todo y vuelve a generar el seed. No se puede deshacer. */
-  reiniciar(hoy?: FechaISO): Promise<void>;
+  /**
+   * Borra todo y vuelve a generar el seed. No se puede deshacer. Sin
+   * escenario, repite el que había.
+   */
+  reiniciar(hoy?: FechaISO, escenario?: Escenario): Promise<void>;
+  /** De qué escenario salieron los datos. `null` en la nube o si no se sabe. */
+  escenario(): Promise<Escenario | null>;
+  /**
+   * Qué se prueba con cada cliente de la demo, por id. Vacío en la nube:
+   * ahí los clientes son de verdad.
+   */
+  casosDePrueba(): Promise<Record<ID, string>>;
   exportar(): Promise<string>;
   importar(json: string): Promise<void>;
 }

@@ -79,6 +79,39 @@ Se validan antes de permitir cualquier reserva:
   minutos de gracia, calculado desde el **check-out real** registrado por staff.
   **No se cobra solo**: queda calculado esperando que Administración decida si
   lo cobra o lo perdona. Ver "Quién cobra, y cuándo".
+  **Es del perro que vino en horario**: el que llegó con el jardín ya
+  cerrado paga las horas que estuvo, como un día suelto, y no este recargo.
+
+### Llegar fuera del horario de atención
+
+Lo definió la dueña el 2-12-2026. Es otra cosa que el retiro tarde, y no se
+suman: aquel es por hora y es del que vino en horario; este es un monto fijo
+según **la hora real de llegada**, porque lo que cuesta es abrir la puerta a
+esa hora y no cuánto rato se quede el perro.
+
+| Llega entre | Recargo |
+|---|---|
+| 21:00 y 22:00 | $5.000 |
+| 22:00 y 23:00 | $8.000 |
+| 23:00 y 00:00 | $12.000 |
+
+- **Vale para cualquier perro**: con reserva o sin ella, de jardín o de
+  hotel. Mira la llegada real, nunca la agendada.
+- **Entre las 19:00 y las 21:00 no hay recargo.** El perro sin reserva que
+  llega a las 20:48 paga su día por horas y nada más.
+- **De medianoche a la apertura no hay tarifa definida**, así que ahí la app
+  no cobra nada sola. Ponerle el último tramo habría cobrado $12.000 al que
+  deja a su perro a las 6:50 para un jardín que abre a las 7.
+- Los montos viven en `PRECIOS.llegadaFueraDeHorario` y la regla en
+  `lib/rules/recargo-llegada.ts`.
+- **Tampoco se cobra solo**: es una decisión de Administración, igual que el
+  retiro tarde (ver "Quién cobra, y cuándo").
+
+**Sin decidir todavía**: qué paga el perro que llega de noche sin reserva y
+**se queda a dormir**. La dueña contestó "solo le cobraría hotel, $1.000 la
+hora", y eso se puede leer de dos maneras (una noche de hotel, o las horas
+a $1.000 cada una). Hoy la app lo trata como un día de jardín por horas más
+el recargo por llegada: hay que preguntarle antes de tocarlo.
 
 ### Planes de jardín
 
@@ -369,6 +402,7 @@ Entonces, cuándo nace cada cobro:
 | Día de prueba | Al agendarlo |
 | Hotel | **50% al reservar**, saldo al retiro según la salida real |
 | Recargo fuera de horario | **Nunca solo**: lo decide Administración |
+| Llegada fuera del horario de atención | **Nunca sola**: lo decide Administración, con la visita ya cerrada |
 | Ingreso no planificado | Lo emite Administración después |
 | Servicio spot (spa, paseo, traslado) | **Nunca al agendarlo**: la casa confirma el valor y ahí lo emite |
 | Tienda | Al comprar, por adelantado (nace pendiente: no hay pasarela) |
@@ -435,7 +469,7 @@ porque es al revés —ahí entra plata, acá sale— y juntarlas haría fácil
 confundir cobrarle a alguien con devolverle. Una promesa que no aparece en
 ninguna pantalla es una promesa que no se cumple.
 
-`lib/servicios/cobros-pendientes.ts` junta las tres colas que quedan
+`lib/servicios/cobros-pendientes.ts` junta las colas que quedan
 esperando en el backoffice, y **no son la misma cosa**:
 
 - El **recargo fuera de horario** es una DECISIÓN. El pack cubre el día, no
@@ -449,6 +483,77 @@ esperando en el backoffice, y **no son la misma cosa**:
   ingresos no planificados, porque un día reservado desde el portal ya trae
   su cobro desde que se agendó. Si una jornada se registró y nunca se cobró,
   aparece acá hasta que alguien la emita.
+
+**El día y el retiro tarde se cobran por caminos distintos** (2-12-2026).
+El desglose de una jornada cerrada trae las dos líneas, pero el día por
+cobrar emite **solo el día** (`totalDelDiaSinRecargo`). Con el total entero,
+el perro sin reserva que se iba tarde pagaba el recargo adentro del día
+—sin que nadie lo decidiera— y otra vez si alguien tocaba "cobrar" en la
+cola del recargo; perdonarlo tampoco lo sacaba del día.
+
+Y **el perro que sigue en la casa todavía no tiene precio**: su día no se
+ofrece para cobrar hasta que se marca la salida, porque el tramo sale de
+las horas que estuvo. Por lo mismo, la estimación que se guarda al
+registrarlo no lleva recargo (`retiroEstimado`): el retiro es una hora
+elegida de una lista, y uno que no ha ocurrido no llega tarde. Si nadie
+cierra la jornada, al día siguiente aparece igual: esa es la red.
+
+**La llegada de noche es la cuarta cola** (`llegadasPorDecidir`), y es una
+DECISIÓN como el retiro tarde: cobrar o perdonar, y perdonada deja su cobro
+en cero. Se ofrece recién con la visita cerrada —del jardín o del hotel—,
+porque mientras el perro está en la casa la llegada todavía se puede
+corregir y un cobro emitido no se corrige solo. Son dos conceptos de cobro,
+`recargo_llegada_jardin` y `recargo_llegada_hotel`, y no uno, para que el
+tablero sepa a qué línea sumarlo. No necesitó migración: `pagos.concepto` es
+texto libre y lo emite Administración.
+
+En `/staff` se avisa al marcar la llegada ("Llegó Fliki, fuera de horario.
+Queda anotado para Administración") y **sin el monto**, por lo mismo que el
+retiro tarde.
+
+**El saldo de hotel se calcula contra el abono que se cobró, no contra el
+de la cotización** (3-12-2026). Marcar la salida vuelve a cotizar y
+reescribe `reserva.cotizacion`, y durante un tiempo eso incluyó su `abono`:
+quedaba en el 50% del total REAL, y la cola restaba ese número. Reservó una
+noche ($24.000, abonó $12.000), se quedó dos ($48.000), y Pagos ofrecía
+emitir $24.000 cuando el saldo es $36.000; al revés, al que se iba antes le
+cobraba de más. Corregir la hora lo empeoraba, porque la segunda vez la
+cotización "original" ya era la pisada.
+
+- **La fuente es el cobro** (`abonoCobrado`, en `lib/rules/precio-hotel.ts`):
+  el `abono_hotel` de esa reserva en `pagos`, que nace con ella y que nada
+  de lo que pase después con la estadía mueve. Por eso sirve también para
+  las estadías que **ya estaban cerradas** con el abono pisado: no hubo que
+  migrar nada.
+- **Cuenta el abono pagado y el que sigue pendiente.** Ese cobro se debe
+  por su cuenta, así que restarlo es lo que evita cobrarlo dos veces —una
+  como abono y otra adentro del saldo—. El reembolsado no cuenta.
+- **Sin ningún cobro a la vista se toma el de la cotización**, que ya no se
+  pisa. No es un caso raro: el cuidador no ve los abonos —la base le
+  muestra solo los cobros de su turno—, y el aviso "Queda por cobrar" que
+  recibe al marcar la salida sale de lo que tiene a la vista. Para una
+  estadía cerrada antes del arreglo, ese aviso puede seguir saliendo mal si
+  el cuidador le corrige la hora; lo que emite Pagos, no.
+- **El retiro re-cotiza, no cotiza de cero** (`recotizarHotel`, la gemela
+  de `recotizarJardin`). De las horas sale lo que se recalcula: noches,
+  horas adicionales y el descuento por duración —quien reservó seis noches
+  y se quedó siete se lo gana, y al revés lo pierde—. Se conserva lo que se
+  acordó al reservar: el descuento de segundo perro, que al retiro ya no
+  hay cómo volver a decidir, y el abono. Y entran los paseos de 15 minutos,
+  que el retiro se saltaba: `cotizarSalidaHotel` recibe la reserva entera
+  justamente para que el retiro y la cola no armen cada uno su entrada.
+- **Corregir la llegada de una estadía cerrada también vuelve a cotizar**,
+  igual que en el jardín: el desglose guardado tiene que decir lo mismo que
+  se va a cobrar.
+- **El saldo nunca es negativo.** Si el perro se va antes y el abono cubre
+  más que la estadía, la cola no ofrece nada y **no nace una devolución**:
+  el folleto solo habla de cancelar con 48 horas, no de irse antes. Falta
+  que la dueña diga si esa diferencia se devuelve.
+
+El retiro no pasa por SQL —`reservar_hotel` es la gemela del precio **al
+reservar**—, así que esto no tocó la base. Lo que no se recupera: una
+estadía de segundo perro cerrada antes del arreglo perdió su descuento en
+la cotización guardada, y de ahí no se puede reconstruir.
 
 **Perdonar deja rastro.** Un recargo perdonado nace como cobro en cero y
 marcado reembolsado, igual que la anulación del día de prueba. Borrarlo sería
@@ -537,6 +642,24 @@ corregirla es arreglar un dato, no marcar de nuevo: ponerle "ahora" le
 inventaría un atraso a quien solo ordenó el registro. Y una estadía vieja, que
 nunca tuvo marca, se queda sin ella — "no se sabe" es la respuesta correcta, no
 la hora en que alguien la editó.
+
+**Corregir la llegada también vuelve a cotizar** (2-12-2026), no solo el
+retiro: de la llegada sale el tramo del día. Se vio en producción con un
+perro sin reserva registrado a las 20:48 y corregido a la hora en que había
+llegado de verdad: el día seguía valiendo "menos de 4 h". La primera marca
+de un día agendado no toca lo cotizado —es lo que el dueño vio—; una
+corrección sí, porque cambia justamente las horas. Y se **re**-cotiza
+(`recotizarJardin`), conservando los descuentos que el día ya tenía: cotizar
+de cero al retiro perdía el de segundo perro, que se decide al agendar.
+
+**Corregir la llegada de un perro que ya se fue no lo trae de vuelta.** La
+primera versión ponía "presente" siempre, así que arreglar la hora de una
+jornada cerrada la reabría: el perro volvía a "Adentro" y el cobro se
+quedaba con el número de antes. Vale igual para el hotel.
+
+**Registrar a un perro sin reserva ES marcar su llegada**, así que deja
+`inicioMarcadoEn` y quién lo hizo. Antes quedaban vacíos, y al corregir la
+hora ya no se sabía cuándo se había apretado el botón.
 
 `describirDesfase` devuelve `null` bajo los
 `NEGOCIO.asistencia.minutosDeMarcaAlDia`: marcar en el instante exacto es
@@ -2148,7 +2271,8 @@ datos son del usuario y **nunca se regeneran solos** — solo con
 `sistema.reiniciar()`, que es destructivo y va detrás de una confirmación.
 `sistema.exportar()` e `importar()` existen para no perder una demo, y
 `/admin/datos` es la pantalla que los expone: muestra el anclaje y el peso del
-set, descarga el respaldo, lo restaura y regenera el seed anclado a hoy.
+set, descarga el respaldo, lo restaura y regenera el seed anclado a hoy, con el
+escenario que se elija (ver sección 9).
 
 El seed se ancla al día de hoy, así que el dashboard siempre muestra "los
 últimos 60 días" sin envejecer. Es determinista: misma semilla y mismo
@@ -2264,7 +2388,7 @@ usando en su celular:
 | `prueba/<algo>` | Una funcionalidad en curso, sale de `pruebas` y vuelve ahí. | Vista previa por rama |
 | `claude/<nombre>` | Lo mismo que `prueba/<algo>`, pero creada por una sesión de Claude en la nube: cada sesión trae la suya asignada y no la elige. | Vista previa por rama |
 | `v0.01` | Foto congelada del prototipo terminado (las 5 etapas). No se le commitea. | Vista previa fija |
-| `prueba/demo` | **La app de `main` con datos de mentira**, para mirar y mostrar sin tocar producción. No se le commitea: se pone al día empujando `main` encima (`git push origin main:prueba/demo`). | Vista previa con `NEXT_PUBLIC_ORIGEN_DATOS=local` (ver abajo) |
+| `prueba/demo` | **La app de `main` con datos de mentira** —los 10 clientes de prueba de la sección 9—, para mirar y mostrar sin tocar producción. No se le commitea: se pone al día empujando `main` encima (`git push origin main:prueba/demo`). | Vista previa con `NEXT_PUBLIC_ORIGEN_DATOS=local` (ver abajo) |
 
 El flujo es `prueba/<algo>` → `pruebas` → `main`. Nada llega a `main` sin haber
 pasado por `pruebas` y sin `build`, `lint` y `test` verdes.
@@ -2280,7 +2404,9 @@ el prototipo —datos del seed en el navegador y el selector "Soy cliente /
 Trabajo acá / Administro"—. Lo que la pone en modo prototipo no está en el
 código sino en Vercel: una variable `NEXT_PUBLIC_ORIGEN_DATOS=local` cargada
 **solo en Preview y solo para la rama `prueba/demo`**, que le gana a la
-general de Preview. **Sin confirmar** que la dueña ya la cargó: si el link
+general de Preview. La rama se puso al día con `main` el 16-12 (`ac20e7d`),
+que es cuando pasó a partir con los 10 clientes de prueba de la sección 9.
+**Sin confirmar** que la dueña ya cargó la variable: si el link
 pide correo y contraseña en vez de mostrar el selector, la variable no está o
 falta el Redeploy (Vercel mete las `NEXT_PUBLIC_` al construir).
 
@@ -2301,13 +2427,14 @@ afuera, y se actualiza cuando cambia:
 |---|---|
 | Dominio `lapatoteca.cl` | Comprado en **NIC Chile**, delegado a `ns1/ns2.vercel-dns.com`. `lapatoteca.cl` redirige a `www`. |
 | Hosting | Proyecto de Vercel **`lapatoteca`**: tiene el dominio y publica `main` como Production. |
-| Proyecto viejo | **`lapatoteca-app`** en Vercel quedó sin el dominio y está por borrarse. Ahí vive `lapatoteca-apppruebas.vercel.app`, que apuntaba a `prueba/vista-dueno`. **No se cargan variables ahí.** |
+| Proyecto viejo | **`lapatoteca-app`** en Vercel quedó sin el dominio y está por borrarse. Ahí vive `lapatoteca-apppruebas.vercel.app`, que apuntaba a `prueba/vista-dueno`. **No se cargan variables ahí.** En una captura de la dueña del 02-12-2026 aparece renombrado **`lapatoteca2-deprecar`**, con sus publicaciones bloqueadas; **sin confirmar** que esté desconectado del repo (paso 10 de "Lo que falta hacer afuera"). |
 | Base y login | Supabase, proyecto `kcxzoesspkggpchvqlnw`, plan Pro (US$25 + IVA al mes, el servidor Micro lo cubre el crédito). |
 | Migraciones corridas | **Las 18**, al 11 de noviembre de 2026 — hasta `20261106120000_lo_que_el_dueno_no_se_salta`, que la dueña corrió el 11-11 en su versión corregida (la del hotel sin descuento por plan) y se verificó desde afuera: `agendar_dia_suelto`, `reservar_hotel` y `comprar_en_tienda` pasaron de `404` a `401`. `cambios_de_agenda` y `planes_y_dia_de_prueba` se verificaron desde afuera después de correrlas: sus seis funciones existen y dan `401` sin sesión. La 16ª la corrió la dueña y la confirmó con la consulta de `pg_proc` (dio `true`). `20261026120000_ubicacion_del_fichaje` y `20261130120000_plan_por_confirmar` **corrieron el 30-11-2026**, verificadas desde afuera por sus columnas: con esas son **las 20**. Se corren a mano en el editor SQL; no hay integración automática, así que esta línea se actualiza al correr una nueva. |
 | Confirmación de correo | **Encendida.** Quien se registra recibe un enlace y hasta que no lo abre no tiene sesión. Se apaga en Authentication → Sign In → Email si alguna vez estorba. |
 | Correo saliente | **Resend**, dominio `lapatoteca.cl` verificado (región Brasil). Los tres registros DNS los puso Resend solo, con el *Auto configure* de Vercel. La API key vive en Supabase → Authentication → SMTP, con usuario `resend` y remitente `hola@lapatoteca.cl`. |
 | Buscador de direcciones | Llave de Google Cloud con el correo de la empresa, restringida a los dominios de `lapatoteca.cl`, `*.vercel.app` y `localhost:3000`, y a Maps JavaScript API + Places API (New). |
 | Tablero de seguimiento | Artifact de claude.ai, privado de la cuenta de la dueña: `https://claude.ai/artifact/WKhMbkU5eDzjTRUvVtHUXm`. Resumen ejecutivo, matriz de roles por páginas y los ítems con su estado. Ver "El tablero de seguimiento". |
+| Resumen para la socia | Documento de claude.ai, privado hasta que la dueña lo comparta: `https://claude.ai/artifact/2oTzmToUhsHoqRt9JdZjDe`. La versión ejecutiva del estado al 30-11-2026, sin jerga: qué hace la app, qué cambió, qué depende de la casa, qué hay que decidir y qué no hace todavía. Se edita con el conector de documentos, no publicando archivos. |
 
 Variables en Vercel (proyecto `lapatoteca`, Production y Preview):
 `NEXT_PUBLIC_ORIGEN_DATOS=supabase`, `NEXT_PUBLIC_SUPABASE_URL`,
@@ -2474,11 +2601,123 @@ La regla, la misma que con las migraciones:
   hizo (una variable en Vercel, una migración corrida), es la mejor noticia
   que una sesión va a tener de eso; se anota acá también.
 
+#### Dónde quedamos (30-11-2026)
+
+El corte más reciente. **El estado ítem por ítem está en el tablero** (ver
+arriba); esto es el panorama y lo que una sesión nueva tiene que saber antes
+de tocar nada. Las letras y números (`A2`, `C4`, `D5`…) son los de la
+sección del 11-11, que queda abajo como historia y sigue siendo donde se
+explica cada uno.
+
+`main` está en `2e0f145` con todo el código publicado; `pruebas` y la rama
+de la sesión llevan además dos commits que son solo de este archivo. Las
+**20 migraciones corrieron**. 1.067 tests y 148 comprobaciones de
+aislamiento en verde. En el tablero: **54 de 83 ítems listos, 29 abiertos**
+(13 pendientes y 16 en el backlog).
+
+**Lo que se publicó el 30-11**, con permiso de la dueña para cada subida:
+
+- El veredicto del día de prueba mira si el perro vino, toma la última
+  jornada que no se canceló, y deja marcar "no llegó" (D1, D2, D3).
+- El plan de jardín nace por confirmar y se activa al marcarse pagado (C7),
+  con su migración `plan_por_confirmar`.
+- "Olvidé mi contraseña" con `token_hash`, y la plantilla del correo ya
+  cambiada en Supabase (A6). **Sin probar con un teléfono.**
+- El fichaje con ubicación, con su migración (A7). **Sin probar con un
+  teléfono**, y con el punto de la casa todavía aproximado.
+- `prueba/demo` al día con `main`.
+
+**Lo que le toca a la dueña**, en orden:
+
+1. **Probar en producción** (A2): un día de jardín, una reserva de hotel,
+   una compra y un baño; "olvidé mi contraseña" abriendo el correo en el
+   teléfono; fichar un turno desde el celular; comprar un plan y ver que
+   queda por confirmar hasta marcarlo pagado.
+2. El **punto exacto de la casa** (paso 12 de "Lo que falta hacer afuera").
+3. Una **foto de la pizarra** (E4).
+4. Confirmar la cuenta de la persona invitada al equipo (A4), cargar
+   `GOOGLE_MAPS_SERVER_API_KEY` (A5), desconectar `lapatoteca-app` (A3),
+   confirmar que la demo muestra el selector, y borrar las 11 ramas ya
+   fusionadas —una sesión no tiene permiso para borrar ramas remotas—.
+
+**Decisiones abiertas.** Las dos primeras las tomó una sesión el 30-11 y
+esperan confirmación:
+
+- Qué se cobra cuando un perro **no llega a su día de prueba**. Hoy el
+  cobro queda como está y perdonarlo se decide en Pagos.
+- Si el **plan por confirmar** aplica a los planes ya comprados y sin
+  pagar. Hoy no: no cambian, y los que renueva la cuenta del día 1 tampoco
+  nacen por confirmar.
+- Lo que observa el cuidador en el día de prueba, y cómo llega a quien
+  decide (D6).
+- El pack de más de 15 días contra el pase libre; los topes de 180 días y
+  3 compras; el sexo fijo; el macho sin castrar; las fotos de productos.
+
+**Código que sigue**, sin decisiones de por medio: D4 (nota al aprobar),
+D5 ("¡Te esperamos!" después de la visita), C2 (lo devuelto contado como
+ingreso), C3 (doble toque en "Agendar servicio") y C4 con C6 (la tabla y
+el texto de los planes). Después, lo que hay que conversar antes de
+escribir: tareas del día (E1, con la rama `claude/tareas-del-dia`), la
+pizarra (E4), comidas (E3), ventanas de reportes (E2) y WhatsApp de verdad.
+
+**Lo que no hay que dar por hecho:** el canal de mensajería en producción
+sigue en `simulado`, así que **ningún reporte ni aviso de cobro llega al
+teléfono del dueño**: quedan en la bandeja. Y los pagos se concilian a
+mano, porque no hay pasarela.
+
+**Después del corte, el 2-12-2026.** La dueña registró a un perro sin
+reserva a las 20:48 y corrigió la hora de llegada; revisando ese caso
+salieron cuatro errores del cobro del jardín, arreglados en `pruebas` y
+**sin publicar** (falta el permiso para subir a `main`): el recargo se
+cobraba dos veces en el día sin reserva, corregir la llegada no volvía a
+cotizar, corregirla después del retiro reabría la jornada, y el retiro
+perdía el descuento de segundo perro. Ver "La hora que pasó y la hora en
+que se marcó" y "Quién cobra, y cuándo". No tocó la base.
+
+Ese mismo día la dueña definió el **recargo por llegar fuera del horario de
+atención** ($5.000, $8.000 y $12.000 desde las 21:00) y que el perro que
+llega con el jardín cerrado no paga retiro tarde. Hecho y en `pruebas`,
+también sin publicar. Ver "Llegar fuera del horario de atención", que deja
+anotada una pregunta abierta: qué paga el que se queda a dormir.
+
+Y uno del hotel, **arreglado el 3-12 en `pruebas`** (`ae60eee`) y **sin
+publicar** —falta el permiso para subir a `main`—: al marcar la salida, la
+cotización se pisaba con una nueva cuyo `abono` era el 50% del total REAL, y el saldo se
+calculaba contra ese número y no contra lo que el dueño pagó. Reservó una
+noche ($24.000, abonó $12.000), se quedó dos ($48.000), y Pagos ofrecía
+emitir $24.000 cuando el saldo es $36.000. Además el retiro cotizaba de
+cero, sin el descuento de segundo perro ni los paseos de 15 minutos. Ahora
+el abono se lee del cobro, el retiro re-cotiza conservando lo acordado, y
+los tests pasan por el flujo real. Ver "Quién cobra, y cuándo". No tocó la
+base. **Mientras no se publique, en producción el saldo de hotel sigue
+saliendo mal**: conviene no emitir saldos de estadías que cambiaron de
+largo sin revisar el número a mano.
+
+Dos cosas que salieron mirando esto y quedan para la dueña: si el perro se
+va antes y el abono cubre más que la estadía, hoy no se devuelve nada ni
+aparece en ninguna pantalla; y el descuento de segundo perro del hotel solo
+se da cuando el hermano tiene un día de **jardín** ese día
+(`indiceDeSegundoPerro` mira las estadías del jardín, en la app y en
+`hay_otro_perro_del_dueno`): dos hermanos que se quedan los dos en el hotel
+no lo reciben.
+
+**El 16-12 se publicó la demo con 10 clientes, sola.** La dueña eligió
+subir a `main` únicamente ese commit (`ac20e7d`, hijo directo de
+`2e0f145`) y no lo que está en `pruebas` desde el 2-12. Así que **los
+arreglos del cobro de arriba siguen sin publicar**: el recargo doble del
+día sin reserva, la llegada que no re-cotizaba, el recargo por llegar de
+noche y el saldo de hotel contra el abono. `main` quedó como ancestro de
+`pruebas`, sin divergencia: el día que haya permiso, pasar `pruebas` a
+`main` es un avance limpio. Se verificó desde afuera que producción
+sirve el código nuevo (el JS de `/ingresar` trae `casosDePrueba`), y
+`prueba/demo` quedó en el mismo commit.
+
 #### Dónde quedamos (11-11-2026)
 
-El backlog completo, para retomar sin leer el historial. Lo de más abajo
-("cierre del 22-10") quedó como historia: lo que sigue abierto de ahí está
-copiado acá.
+El backlog completo del 11-11. **Quedó como historia** —el corte vigente
+es el del 30-11, arriba—, pero cada ítem sigue explicado acá. Lo de más
+abajo ("cierre del 22-10") también es historia: lo que seguía abierto de
+ahí está copiado acá.
 
 **A. Afuera del código, lo hace la dueña, en este orden:**
 
@@ -2511,11 +2750,12 @@ copiado acá.
 5. **Cargar `GOOGLE_MAPS_SERVER_API_KEY` en Vercel**, solo Production y
    Sensitive, y Redeploy. Sin ella el cálculo de kilómetros del traslado
    está publicado pero inerte: el dueño los escribe a mano.
-6. **Plantilla "Reset Password" de Supabase** (Authentication → Emails) con
-   `{{ .TokenHash }}`. El código que la entiende está en producción desde
-   el 30-11, así que ya se puede cambiar; hasta que se cambie, "olvidé mi
-   contraseña" sigue fallando cuando el enlace se abre en otro aparato. El
-   cuerpo entero está en "Lo que falta hacer afuera".
+6. ~~**Plantilla "Reset Password" de Supabase**~~ — **cambiada el
+   30-11-2026** (lo dijo la dueña), con el código que la entiende ya en
+   producción. **Sin verificar**: una sesión no puede pedir el correo de
+   otra persona. Se prueba pidiendo "olvidé mi contraseña" en el computador
+   y abriendo el correo en el teléfono. El cuerpo está en "Lo que falta
+   hacer afuera".
 7. ~~**Correr `20261026120000_ubicacion_del_fichaje`**~~ — **corrida el
    30-11-2026**, junto con `plan_por_confirmar`, y verificada desde afuera.
    Iba ANTES que su código (este punto decía "solo después", y estaba al
@@ -2648,12 +2888,12 @@ producción, con `build`, `lint`, `test` y la prueba de aislamiento en verde.
    `components/shared/politicas-dia-de-prueba.tsx`.
 5. **Desconectar `lapatoteca-app` del repo en Vercel** (paso 10 de "Lo que
    falta hacer afuera"). La dueña lo pidió; una sesión no ve Vercel.
-6. **El fichaje con ubicación** (26-10) está en `pruebas`. Para pasarlo a
-   `main`: correr su migración primero (paso 11) y mandar el punto exacto
+6. ~~**El fichaje con ubicación** (26-10) está en `pruebas`~~ — publicado
+   el 30-11-2026 con su migración corrida. Sigue faltando el punto exacto
    de la casa (paso 12).
-7. **Cambiar la plantilla del correo de "olvidé mi contraseña"** en
-   Supabase (paso 13). Hasta entonces el enlace sigue fallando al abrirlo
-   desde el correo del celular.
+7. ~~**Cambiar la plantilla del correo de "olvidé mi contraseña"**~~ —
+   cambiada el 30-11-2026 (lo dijo la dueña). Falta probarla abriendo el
+   correo en un teléfono.
 
 **Lo que sigue en código**, sugerido y sin empezar:
 
@@ -2806,8 +3046,10 @@ Lo que una sesión no puede hacer sola. Se tacha acá cuando se hace.
     Borrarlo entero es Settings → General → Delete Project, al final.
     **Sin confirmar** que se hizo: desde afuera se ve cuando el bot de
     Vercel deja de nombrar a `lapatoteca-app` en los PR.
-11. **Correr `20261026120000_ubicacion_del_fichaje` en Supabase ANTES de
-    pasar a `main` el fichaje con ubicación.** Con el código nuevo y sin las
+11. ~~**Correr `20261026120000_ubicacion_del_fichaje` en Supabase ANTES de
+    pasar a `main` el fichaje con ubicación.**~~ — **corrida el
+    30-11-2026** y verificada desde afuera; el código se publicó después,
+    el mismo día. Lo que sigue queda como receta. Con el código nuevo y sin las
     columnas, fichar falla. Agrega dos columnas y nada más, así que correrla
     antes no le hace nada a lo publicado. Se confirma desde afuera con el
     truco de la columna: `GET /rest/v1/turnos?select=entrada_ubicacion&limit=1`
@@ -2820,7 +3062,10 @@ Lo que una sesión no puede hacer sola. Se tacha acá cuando se hace.
     (`-33.44…, -70.61…`). Hasta que se corrija, un fichaje en la casa puede
     salir "a 200 m de la casa".
 
-13. **Cambiar la plantilla del correo de "olvidé mi contraseña"** en Supabase
+13. ~~**Cambiar la plantilla del correo de "olvidé mi contraseña"**~~ —
+    **cambiada el 30-11-2026** (lo dijo la dueña), **sin verificar**: falta
+    pedirla en el computador y abrir el correo en el teléfono. Lo que sigue
+    queda como receta, por si hay que rehacerla. Se cambia en Supabase
     → Authentication → Emails → *Reset Password*. Es lo que hace que el
     enlace funcione abriéndolo desde el correo del celular (ver "Y el enlace
     tiene que servir donde se abra"). El código ya acepta los dos formatos,
@@ -2949,8 +3194,9 @@ tema tiene su explicación más arriba en este archivo.
 - **"Olvidé mi contraseña"** cambia la de la cuenta del enlace y no la que
   estaba abierta en el navegador (22-10), y el enlace **sirve abriéndolo
   donde sea** —también en el navegador interno del correo, que es donde más
-  se abre— con el formato `token_hash` (26-10). Falta cambiar la plantilla
-  en Supabase: paso 13 de "Lo que falta hacer afuera".
+  se abre— con el formato `token_hash` (26-10). Publicado el 30-11, con la
+  plantilla del correo ya cambiada en Supabase; falta probarlo con un
+  teléfono.
 - **Lo pagado del día de prueba se devuelve** al cancelar (22-10): aparece en
   "Por devolver", y la pantalla pide la cuenta antes de confirmar, con el
   mismo formulario que el día de jardín.
@@ -2959,11 +3205,33 @@ tema tiene su explicación más arriba en este archivo.
   cliente (ver "Y el que ya era cliente no lo hace").
 - **El fichaje guarda dónde se hizo** (26-10): la planilla dice "en la
   casa" o "a 3 km de la casa", y sin ubicación se ficha igual (ver "Dónde
-  se fichó"). En `pruebas`, esperando su migración.
+  se fichó"). Publicado el 30-11, con su migración corrida.
+- **Lo que el dueño no se salta** (6-11, corrida el 11-11): agendar un día
+  suelto, reservar hotel y comprar en la tienda pasan por funciones de la
+  base, que calculan el precio, revisan la admisión y cuentan el cupo bajo
+  candado. La tienda nace pendiente, como todo lo demás.
+- **Los servicios se piden, no se compran** (6-11): baño, paseos y
+  traslados nacen por confirmar y sin cobro; Administración les pone el
+  valor desde "Servicios por confirmar". Con carrito y la tabla del afiche.
 - **El hotel como el folleto** (11-11): sin el 10% por plan de jardín, los
   paseos con la promo de tres, la tabla del folleto antes de elegir fechas y
   un contador de paseos con menos y más a la vista. Las promociones de los
   precios de referencia van en ámbar.
+- **La demo** (11-11): `prueba/demo`, la app de `main` con datos de
+  mentira. Al día con `main` desde el 30-11.
+- **El veredicto del día de prueba mira si el perro vino** (30-11): el día
+  de hoy entra a la cola cuando se marca la salida, vale la última jornada
+  que no se canceló, y "no llegó" se marca desde la misma fila (ver "Y
+  alguien tiene que cerrarlo").
+- **Comprado no es activado** (30-11): el plan de jardín nace por
+  confirmar y se activa cuando Administración marca el cobro pagado (ver
+  "Planes de jardín").
+- **El tablero de seguimiento** (30-11): un artifact con el resumen, la
+  matriz de roles por páginas y cada ítem con su estado y su prioridad
+  (ver "El tablero de seguimiento").
+- **La demo con 10 clientes de prueba** (03-12): un caso distinto en cada
+  uno, con la línea de qué probar en el selector de ingreso, y `/admin/datos`
+  que deja elegir entre esos casos y los 60 días de historia (ver sección 9).
 
 ## 6. Comandos
 
@@ -3024,10 +3292,53 @@ Datos del folleto que sirven para la landing de la etapa 4:
 
 ## 9. Datos mock
 
-Seed **determinista** (misma salida en cada corrida): ~40 clientes, ~50 perros,
-60 días de historial. Los volúmenes deben respetar los patrones reales del
-negocio (ver sección 1) para que el dashboard muestre algo creíble: jardín
-fuerte entre semana y flojo el fin de semana, hotel al revés.
+Dos escenarios, los dos **deterministas** y anclados a hoy. Se elige cuál al
+reiniciar, en `/admin/datos`.
+
+**Los casos** (`lib/data/seed-casos.ts`, 03-12-2026) es con lo que parte el
+prototipo y la demo: 1 admin, los 4 cuidadores del selector y **10 clientes
+escritos a mano**, cada uno con una situación distinta. Lo pidió la dueña
+para probar la app de punta a punta sin buscar entre 40 clientes cuál tiene
+qué. Cada cliente trae una línea (`casos`, en el mismo set de datos) que el
+selector de ingreso muestra debajo de su nombre.
+
+| Cliente | Lo que prueba |
+|---|---|
+| Camila Rojas | Pase libre con suscripción, Rocco en la casa hoy marcado tarde, hotel mañana, traslado, vacuna por vencer, un retiro tarde ya perdonado, dos incidentes |
+| Matías Soto | Dos perros (el segundo con 20%), en el hotel ahora, un saldo de hotel por emitir, una estadía de ocho noches con paseos |
+| Valentina Muñoz | Hotel por confirmar (falta el abono), compra sin pagar, Kira de cumpleaños, Coco con antirrábica y antiparasitario vencidos |
+| Josefa Pérez | Días sueltos, un recargo por decidir, un día cancelado que hay que devolverle (con su cuenta), un baño por confirmar, un WhatsApp que falló |
+| Benjamín Díaz | Plan por confirmar, un ingreso sin reserva sin cobrar, paseos por cobrar, Tobi sin registro de desparasitación, Ramón macho sin castrar |
+| Vicente Contreras | Dos días de prueba que ya pasaron: uno por aprobar y uno al que nadie marcó la llegada ("No llegó") |
+| Antonia Silva | Dos días de prueba que vienen, uno pagado y otro pendiente |
+| Martín Fuentes | Un día de prueba hoy, con el perro en la casa, y un perro recién aprobado sin reservas |
+| Florencia Araya | Un día de prueba rechazado y un perro con sobrepeso esperando la habilitación |
+| Isidora Tapia | La que ya era clienta: aprobada sin día de prueba |
+
+Hay planilla de turnos de tres días atrás a tres adelante, con un atraso, un
+fichaje sin ubicación, otro lejos de la casa y una tarde sin nadie.
+
+`seed-casos.test.ts` verifica que **cada caso aparezca en la cola o la
+pantalla que lo atiende**, y lo regenera para cada día de un mes entero y para
+las fechas que rompieron una versión anterior. Si una regla cambia y un caso
+deja de mostrarse, ese test se pone rojo: el caso hay que moverlo, no borrar
+la verificación. Tres trampas que aparecieron así:
+
+- **Febrero.** "Un mes" de antiparasitario desde febrero son 28 días: un
+  perro que venía con todo al día quedaba viniendo con él vencido.
+- **El último día hábil.** El pase libre de Rocco se gasta entero; eso es la
+  regla, no un error del seed.
+- **Años justos.** Un perro nacido hace exactamente 36 meses cumple hoy, y
+  salía de cumpleaños junto a Kira.
+
+**La historia** (`lib/data/seed.ts`): ~40 clientes, ~50 perros, 60 días.
+Es para mirar el tablero, el calendario y los gráficos con volumen, y es la
+que usan los tests del resto de la app. Los volúmenes respetan los patrones
+reales del negocio (ver sección 1): jardín fuerte entre semana y flojo el fin
+de semana, hotel al revés.
+
+Un navegador que ya tenía datos se queda con los suyos hasta que se reinicie:
+los datos nunca se regeneran solos.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

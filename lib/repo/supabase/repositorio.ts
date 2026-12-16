@@ -1004,6 +1004,16 @@ function sistemaDe(
       );
     },
 
+    /** En la nube no hay escenario: los datos son los de verdad. */
+    async escenario() {
+      return null;
+    },
+
+    /** Ni clientes de prueba con su guía: son clientes reales. */
+    async casosDePrueba() {
+      return {};
+    },
+
     async exportar() {
       const set: Record<string, unknown> = { hoy: hoyISO() };
       for (const [clave, tabla] of TABLAS_DEL_DOMINIO) {

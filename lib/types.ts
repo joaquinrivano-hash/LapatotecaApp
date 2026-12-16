@@ -486,6 +486,13 @@ export type ConceptoPago =
   | "dia_suelto"
   /** Retiro tarde del jardín. Lo decide Administración, no nace solo. */
   | "recargo_jardin"
+  /**
+   * Llegada fuera del horario de atención. Son dos conceptos y no uno para
+   * que el tablero sepa a qué línea sumarlo: el perro que llega de noche
+   * puede ser de jardín o de hotel.
+   */
+  | "recargo_llegada_jardin"
+  | "recargo_llegada_hotel"
   | "plan"
   | "servicio"
   | "tienda"

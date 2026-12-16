@@ -48,6 +48,9 @@ export function SelectorDeRol() {
 
   const clientes = useConsulta((repo) => repo.clientes.listar());
   const perros = useConsulta((repo) => repo.perros.listar());
+  // En el escenario de casos cada cliente trae una línea con lo que sirve
+  // para probar: sin ella, elegir entre diez nombres es elegir a ciegas.
+  const casos = useConsulta((repo) => repo.sistema.casosDePrueba());
 
   function ir(
     seleccion: Rol,
@@ -99,17 +102,28 @@ export function SelectorDeRol() {
                 ))}
               </div>
             ) : (
-              <ul className="max-h-72 space-y-1.5 overflow-y-auto">
+              <ul
+                className={cn(
+                  "space-y-1.5 overflow-y-auto",
+                  casos.datos && Object.keys(casos.datos).length > 0
+                    ? "max-h-[28rem]"
+                    : "max-h-72",
+                )}
+              >
                 {(clientes.datos ?? []).slice(0, 12).map((cliente) => {
                   const suyos = (perros.datos ?? []).filter(
                     (p) => p.clienteId === cliente.id,
                   );
+                  const caso = casos.datos?.[cliente.id];
                   return (
                     <li key={cliente.id}>
                       <button
                         type="button"
                         onClick={() => ir("cliente", { clienteId: cliente.id })}
-                        className="hover:bg-secondary/70 flex w-full items-center gap-3 rounded-xl p-2 text-left transition-colors"
+                        className={cn(
+                          "hover:bg-secondary/70 flex w-full gap-3 rounded-xl p-2 text-left transition-colors",
+                          caso ? "items-start" : "items-center",
+                        )}
                       >
                         <div className="flex -space-x-3">
                           {suyos.slice(0, 2).map((perro) => (
@@ -130,6 +144,11 @@ export function SelectorDeRol() {
                           <span className="text-muted-foreground block truncate text-sm">
                             {suyos.map((p) => p.nombre).join(", ") || "Sin perros"}
                           </span>
+                          {caso && (
+                            <span className="text-foreground/80 mt-0.5 block text-xs text-pretty">
+                              {caso}
+                            </span>
+                          )}
                         </span>
                       </button>
                     </li>

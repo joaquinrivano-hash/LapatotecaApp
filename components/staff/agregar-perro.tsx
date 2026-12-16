@@ -24,6 +24,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { PerroAvatar } from "@/components/shared/perro-avatar";
 import { motivoParaNoRecibirlo } from "@/lib/rules/admision";
+import { calcularRecargoPorLlegada } from "@/lib/rules/recargo-llegada";
 import { PrecioCLP } from "@/components/shared/precio";
 import { useAccion, useConsulta } from "@/lib/hooks/use-consulta";
 import {
@@ -31,6 +32,7 @@ import {
   registrarIngreso,
   revisarIngreso,
 } from "@/lib/servicios/asistencia";
+import { useSesion } from "@/lib/store/sesion";
 import { cn } from "@/lib/utils";
 import { hhmmDesdeMinutos } from "@/lib/utils/fecha";
 import type { Perro } from "@/lib/types";
@@ -231,6 +233,7 @@ function Revision({
   onListo: () => void;
 }) {
   const { ocupado, ejecutar } = useAccion();
+  const yo = useSesion((s) => s.usuarioId);
   const opciones = opcionesDeRetiro();
   // `opcionesDeRetiro` garantiza al menos una opción, y siempre posterior a
   // ahora. El `19 * 60` que había acá era un precio de negocio hardcodeado
@@ -246,17 +249,28 @@ function Revision({
 
   async function registrar() {
     const forzar = !(revision.datos?.sinReparos ?? false);
-    await ejecutar((repo) =>
+    const { estadia } = await ejecutar((repo) =>
       registrarIngreso(repo, {
         perroId: perro.id,
         finEstimadoMinutos: retiro,
         forzar,
+        // Registrarlo es marcar su llegada: lleva la firma de quien lo hizo.
+        marcadoPor: yo,
       }),
     );
+    // Fuera del horario de atención se avisa, sin el monto: el recargo por
+    // llegada lo decide Administración, no quien abre la puerta.
+    const fueraDeHorario =
+      estadia.inicioReal !== undefined &&
+      calcularRecargoPorLlegada(estadia.inicioReal) !== null;
+    const notas = [
+      forzar ? "Registrado con reparos: quedó anotado en el día." : null,
+      fueraDeHorario
+        ? "Llegó fuera de horario: queda anotado para Administración."
+        : null,
+    ].filter(Boolean);
     toast.success(`${perro.nombre} quedó adentro`, {
-      description: forzar
-        ? "Registrado con reparos: quedó anotado en el día."
-        : undefined,
+      description: notas.length > 0 ? notas.join(" ") : undefined,
     });
     onListo();
   }

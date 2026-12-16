@@ -49,6 +49,8 @@ const LINEA_DE_CONCEPTO: Record<ConceptoPago, LineaIngreso | null> = {
   saldo_hotel: "hotel",
   dia_suelto: "jardin",
   recargo_jardin: "jardin",
+  recargo_llegada_jardin: "jardin",
+  recargo_llegada_hotel: "hotel",
   plan: "jardin",
   dia_de_prueba: "jardin",
   servicio: "servicios",

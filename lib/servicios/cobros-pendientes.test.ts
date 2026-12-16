@@ -5,6 +5,12 @@ import { CLAVE_ALMACEN, crearRepositorioLocal } from "@/lib/repo/local";
 import type { RepositorioPatoteca } from "@/lib/repo/tipos";
 import { crearCanalSimulado } from "@/lib/integraciones/mensajeria";
 import { instanteEnHora } from "@/lib/utils/fecha";
+import { calcularPrecioJardin } from "@/lib/rules/precio-jardin";
+import { NEGOCIO } from "@/lib/config/negocio";
+import { PRECIOS } from "@/lib/config/precios";
+import { registrarLlegadaHotel, registrarSalidaHotel } from "./asistencia";
+import { marcarPagado } from "./cobranza";
+import { crearReservaHotel } from "./reservas";
 import type {
   Cliente,
   EstadiaJardin,
@@ -13,8 +19,12 @@ import type {
   ServicioAgendado,
 } from "@/lib/types";
 import {
+  cobrarLlegada,
   cobrarPendiente,
   cobrarRecargo,
+  llegadasPorDecidir,
+  perdonarLlegada,
+  perdonarPendiente,
   confirmarServicio,
   serviciosPorConfirmar,
   cobrosPendientesPorCliente,
@@ -222,6 +232,257 @@ describe("el saldo de hotel se emite, no se decide", () => {
     montar({ estadiasJardin: [], reservasHotel: [reservaCerrada("16:00")] });
     const [{ saldo }] = await saldosPorEmitir(repo);
     expect(saldo).toBeGreaterThan(24_000);
+  });
+});
+
+describe("el saldo de hotel, de punta a punta", () => {
+  // Todo pasa por el flujo real: se reserva, se paga el abono, el perro llega
+  // y se va. Con la reserva cerrada armada a mano —como arriba— el error no
+  // se veía: el abono que se pisaba era justo el que el test escribía bien.
+
+  /** Cuando se reserva: unos días antes. Un día que ya pasó no se agenda. */
+  const ANTES = en("10:00", "2026-06-10");
+
+  /** Una ficha que pasa la admisión: reservar la revisa. */
+  const AL_DIA: Perro = {
+    ...PELUSA,
+    vacunas: NEGOCIO.admision.vacunasObligatorias.map((tipo) => ({
+      tipo,
+      fechaAplicacion: "2026-01-01",
+      fechaVencimiento: "2027-01-01",
+    })),
+    desparasitadoHasta: "2027-01-01",
+    sociable: true,
+  };
+  const HERMANO: Perro = { ...AL_DIA, id: "perro-002", nombre: "Moro" };
+
+  beforeEach(() => montar({ perros: [AL_DIA, HERMANO], estadiasJardin: [] }));
+
+  /** Reserva desde el 15 a las 10:00, paga el abono y llega a su hora. */
+  async function reservarYLlegar(
+    noches: number,
+    extras: {
+      paseosContratados?: number;
+      paseosCortosContratados?: number;
+      pagarAbono?: boolean;
+    } = {},
+  ) {
+    const { pagarAbono = true, ...paseos } = extras;
+    const { reserva, abono } = await crearReservaHotel(
+      repo,
+      {
+        perroId: AL_DIA.id,
+        inicio: en("10:00"),
+        fin: en("10:00", `2026-06-${15 + noches}`),
+        ...paseos,
+      },
+      ANTES,
+    );
+    if (pagarAbono) await marcarPagado(repo, abono.id, "transferencia", ANTES);
+    await registrarLlegadaHotel(repo, reserva.id, en("10:00"));
+    return { id: reserva.id, abono: abono.monto };
+  }
+
+  async function saldoEnCola(): Promise<number | null> {
+    const cola = await saldosPorEmitir(repo);
+    return cola.length > 0 ? cola[0].saldo : null;
+  }
+
+  it("se queda una noche más: el saldo es contra lo que pagó de abono", async () => {
+    // El caso medido el 2-12: reservó una noche ($24.000, abonó $12.000) y
+    // se quedó dos ($48.000). La cola ofrecía emitir $24.000, porque el
+    // retiro había pisado el abono con la mitad del total real.
+    const { id, abono } = await reservarYLlegar(1);
+    expect(abono).toBe(12_000);
+
+    const salida = await registrarSalidaHotel(repo, id, en("10:00", "2026-06-17"));
+    expect(salida.saldoPorCobrar).toBe(36_000);
+    expect(await saldoEnCola()).toBe(36_000);
+
+    const pago = await emitirSaldoHotel(repo, id, en("11:00", "2026-06-17"));
+    expect(pago.monto).toBe(36_000);
+    expect(await saldosPorEmitir(repo)).toEqual([]);
+
+    // Y la cuenta cierra: abono más saldo es lo que costó la estadía.
+    const suyos = await repo.pagos.porCliente(CLIENTE.id);
+    expect(suyos.reduce((suma, p) => suma + p.monto, 0)).toBe(48_000);
+  });
+
+  it("la cotización guardada conserva el abono de la reserva", async () => {
+    const { id } = await reservarYLlegar(1);
+    const { reserva } = await registrarSalidaHotel(
+      repo,
+      id,
+      en("10:00", "2026-06-17"),
+    );
+    expect(reserva.cotizacion.total).toBe(48_000);
+    expect(reserva.cotizacion.abono).toBe(12_000);
+  });
+
+  it("se va antes: no se le cobra de más contra lo que pagó", async () => {
+    // Reservó tres noches ($72.000, abonó $36.000) y se fue a las dos
+    // ($48.000). Con el abono pisado en $24.000 la cola pedía $24.000.
+    const { id } = await reservarYLlegar(3);
+    const salida = await registrarSalidaHotel(repo, id, en("10:00", "2026-06-17"));
+
+    expect(salida.saldoPorCobrar).toBe(12_000);
+    expect(await saldoEnCola()).toBe(12_000);
+  });
+
+  it("se va antes y el abono ya cubría todo: no queda nada que emitir", async () => {
+    // Dos noches reservadas, una usada: los $24.000 del abono son la noche.
+    const { id } = await reservarYLlegar(2);
+    const salida = await registrarSalidaHotel(repo, id, en("10:00", "2026-06-16"));
+
+    expect(salida.saldoPorCobrar).toBe(0);
+    expect(await saldosPorEmitir(repo)).toEqual([]);
+    await expect(emitirSaldoHotel(repo, id)).rejects.toThrow(DecisionImposible);
+  });
+
+  it("corregir la salida mueve el saldo, las veces que haga falta", async () => {
+    // Antes empeoraba con cada corrección: la segunda vez, la cotización
+    // "original" ya era la pisada.
+    const { id } = await reservarYLlegar(1);
+    await registrarSalidaHotel(repo, id, en("10:00", "2026-06-17"));
+
+    const tarde = await registrarSalidaHotel(
+      repo,
+      id,
+      en("12:00", "2026-06-18"),
+      en("10:00", "2026-06-18"),
+    );
+    expect(tarde.saldoPorCobrar).toBe(72_000 - 12_000);
+    expect(await saldoEnCola()).toBe(60_000);
+
+    const aSuHora = await registrarSalidaHotel(
+      repo,
+      id,
+      en("12:05", "2026-06-18"),
+      en("10:00", "2026-06-16"),
+    );
+    expect(aSuHora.saldoPorCobrar).toBe(12_000);
+    expect(await saldoEnCola()).toBe(12_000);
+    expect(aSuHora.reserva.cotizacion.abono).toBe(12_000);
+  });
+
+  it("corregir la llegada de una estadía cerrada también", async () => {
+    const { id } = await reservarYLlegar(1);
+    await registrarSalidaHotel(repo, id, en("10:00", "2026-06-17"));
+
+    // En realidad había llegado un día antes: son tres noches.
+    const corregida = await registrarLlegadaHotel(
+      repo,
+      id,
+      en("12:00", "2026-06-17"),
+      en("10:00", "2026-06-14"),
+    );
+    expect(corregida.estado).toBe("finalizada");
+    expect(corregida.cotizacion.total).toBe(72_000);
+    expect(corregida.cotizacion.abono).toBe(12_000);
+    expect(await saldoEnCola()).toBe(60_000);
+  });
+
+  it("el segundo perro conserva su descuento al retiro", async () => {
+    // El hermano viene al jardín ese día, así que la reserva nace con el 20%.
+    montar({
+      perros: [AL_DIA, HERMANO],
+      estadiasJardin: [{ ...cerrada("18:00"), perroId: HERMANO.id, estado: "esperada", finReal: undefined, inicioReal: undefined }],
+    });
+    const { id, abono } = await reservarYLlegar(2);
+    expect(abono).toBe(19_200);
+
+    // Se va cinco horas tarde: tres horas adicionales, y el 20% sigue ahí.
+    // Cotizando de cero el total era $51.000 y se perdía el descuento.
+    const salida = await registrarSalidaHotel(repo, id, en("15:00", "2026-06-17"));
+    expect(salida.reserva.cotizacion.total).toBe(40_800);
+    expect(salida.saldoPorCobrar).toBe(40_800 - 19_200);
+    expect(await saldoEnCola()).toBe(21_600);
+  });
+
+  it("los paseos de 15 minutos se cobran al retiro", async () => {
+    // Una noche, un paseo de media hora y dos de 15 minutos. El retiro
+    // cotizaba solo con los de media hora y los cortos no se cobraban nunca.
+    const { id, abono } = await reservarYLlegar(1, {
+      paseosContratados: 1,
+      paseosCortosContratados: 2,
+    });
+    const total = 24_000 + PRECIOS.paseo[30] + 2 * PRECIOS.paseo[15];
+    expect(abono).toBe(total / 2);
+
+    const salida = await registrarSalidaHotel(repo, id, en("10:00", "2026-06-16"));
+    expect(salida.diferencia).toBe(0);
+    expect(salida.reserva.cotizacion.total).toBe(total);
+    expect(await saldoEnCola()).toBe(total / 2);
+  });
+
+  it("un abono que sigue pendiente no se cobra otra vez adentro del saldo", async () => {
+    // Llegó sin haber transferido. El abono se debe por su cuenta, así que
+    // el saldo es el resto: entre los dos cobros suman la estadía.
+    const { id } = await reservarYLlegar(1, { pagarAbono: false });
+    await registrarSalidaHotel(repo, id, en("10:00", "2026-06-17"));
+    await emitirSaldoHotel(repo, id, en("11:00", "2026-06-17"));
+
+    const porCobrar = await repo.pagos.porCobrar();
+    expect(porCobrar.map((p) => p.monto).sort()).toEqual([12_000, 36_000]);
+  });
+
+  it("al cuidador, que no ve los abonos, el aviso le sale igual", async () => {
+    // En la nube la base le muestra solo los cobros de su turno. Sin el
+    // cobro a la vista el abono sale de la cotización, que ya no se pisa.
+    const { id } = await reservarYLlegar(1);
+    const delTurno = ["dia_suelto", "dia_de_prueba", "saldo_hotel"];
+    const comoCuidador: RepositorioPatoteca = {
+      ...repo,
+      pagos: {
+        ...repo.pagos,
+        porCliente: async (clienteId) =>
+          (await repo.pagos.porCliente(clienteId)).filter((p) =>
+            delTurno.includes(p.concepto),
+          ),
+      },
+    };
+
+    const salida = await registrarSalidaHotel(
+      comoCuidador,
+      id,
+      en("10:00", "2026-06-17"),
+    );
+    expect(salida.saldoPorCobrar).toBe(36_000);
+
+    const corregida = await registrarSalidaHotel(
+      comoCuidador,
+      id,
+      en("10:30", "2026-06-17"),
+      en("10:00", "2026-06-18"),
+    );
+    expect(corregida.saldoPorCobrar).toBe(60_000);
+  });
+
+  it("una estadía cerrada antes del arreglo, con el abono pisado, sale bien", async () => {
+    // Así quedaron en producción: la cotización guardada dice que el abono
+    // fue la mitad del total REAL ($24.000), pero el cobro dice lo que se
+    // pagó ($12.000). Manda el cobro.
+    montar({
+      estadiasJardin: [],
+      reservasHotel: [reservaCerrada("10:00")],
+      pagos: [
+        {
+          id: "pago-abono",
+          clienteId: CLIENTE.id,
+          concepto: "abono_hotel",
+          referenciaId: "res-001",
+          monto: 12_000,
+          estado: "pagado",
+          metodo: "transferencia",
+          emitidoEn: en("10:00", "2026-06-01"),
+          pagadoEn: en("12:00", "2026-06-01"),
+        },
+      ],
+    });
+
+    expect(await saldoEnCola()).toBe(36_000);
+    const pago = await emitirSaldoHotel(repo, "res-001", en("11:00", "2026-06-16"));
+    expect(pago.monto).toBe(36_000);
   });
 });
 
@@ -628,5 +889,215 @@ describe("servicios por confirmar", () => {
 
     expect(pago.monto).toBe(24_000);
     expect(await repo.mensajes.listar()).toEqual([]);
+  });
+});
+
+describe("el día y el retiro tarde se cobran por caminos distintos", () => {
+  // El perro sin reserva que llegó a las 15:00 y se fue a las 20:55.
+  function sinReservaYTarde(indicePerro = 0): EstadiaJardin {
+    return {
+      ...cerrada("20:55"),
+      inicioProgramado: en("15:00"),
+      inicioReal: en("15:00"),
+      cotizacion: calcularPrecioJardin({
+        inicio: en("15:00"),
+        fin: en("20:55"),
+        origen: "dia_suelto",
+        indicePerro,
+      }),
+    };
+  }
+
+  beforeEach(() => montar({ estadiasJardin: [sinReservaYTarde()] }));
+
+  it("el día por cobrar no trae el recargo adentro", async () => {
+    const [dia] = await diasPorCobrar(repo, en("12:00", "2026-06-16"));
+    expect(dia.monto).toBe(16_000);
+
+    const [recargo] = await recargosPorDecidir(repo);
+    expect(recargo.monto).toBe(2_000);
+  });
+
+  it("al dueño se le suma una sola vez", async () => {
+    const [dueno] = await cobrosPendientesPorCliente(repo);
+    expect(dueno.total).toBe(18_000);
+  });
+
+  it("emitir el día no cobra el recargo, que sigue esperando", async () => {
+    const pago = await emitirDiaDeJardin(repo, "est-001", en("12:00", "2026-06-16"));
+    expect(pago.monto).toBe(16_000);
+    expect(await recargosPorDecidir(repo)).toHaveLength(1);
+  });
+
+  it("perdonar el recargo deja el día en su valor", async () => {
+    await perdonarRecargo(repo, "est-001");
+    const [dueno] = await cobrosPendientesPorCliente(repo);
+    expect(dueno.total).toBe(16_000);
+  });
+
+  it("el descuento de segundo perro va sobre el día", async () => {
+    montar({ estadiasJardin: [sinReservaYTarde(1)] });
+    const [dia] = await diasPorCobrar(repo, en("12:00", "2026-06-16"));
+    expect(dia.monto).toBe(12_800);
+  });
+});
+
+describe("el perro que sigue en la casa todavía no tiene precio", () => {
+  const adentro: EstadiaJardin = {
+    ...cerrada("18:00"),
+    finReal: undefined,
+    estado: "presente",
+    cotizacion: calcularPrecioJardin({
+      inicio: en("08:00"),
+      fin: en("11:00"),
+      origen: "dia_suelto",
+      retiroEstimado: true,
+    }),
+  };
+
+  beforeEach(() => montar({ estadiasJardin: [adentro] }));
+
+  it("mientras está adentro, su día no se ofrece para cobrar", async () => {
+    expect(await diasPorCobrar(repo, en("16:00"))).toHaveLength(0);
+  });
+
+  it("y tampoco se puede emitir, con el motivo dicho", async () => {
+    await expect(emitirDiaDeJardin(repo, "est-001", en("16:00"))).rejects.toThrow(
+      /Todavía está en la casa/,
+    );
+  });
+
+  it("si nadie lo cerró, al día siguiente aparece: es la red de seguridad", async () => {
+    const dias = await diasPorCobrar(repo, en("09:00", "2026-06-16"));
+    expect(dias).toHaveLength(1);
+    expect(dias[0].monto).toBe(10_000);
+  });
+});
+
+describe("la llegada fuera del horario de atención", () => {
+  // Sin reserva, llegó a las 21:30 y se fue a las 23:10.
+  const DE_NOCHE: EstadiaJardin = {
+    ...cerrada("23:10"),
+    inicioProgramado: en("21:30"),
+    finProgramado: en("23:00"),
+    inicioReal: en("21:30"),
+    cotizacion: calcularPrecioJardin({
+      inicio: en("21:30"),
+      fin: en("23:10"),
+      origen: "dia_suelto",
+    }),
+  };
+
+  // Con reserva de hotel a las 20:00, llegó de verdad a las 22:15.
+  const HOTEL_DE_NOCHE: ReservaHotel = {
+    ...reservaCerrada("10:00"),
+    inicioProgramado: en("20:00", "2026-06-14"),
+    inicioReal: en("22:15", "2026-06-14"),
+  };
+
+  beforeEach(() => montar({ estadiasJardin: [DE_NOCHE], reservasHotel: [] }));
+
+  it("queda esperando una decisión, con el monto de su tramo", async () => {
+    const [llegada] = await llegadasPorDecidir(repo);
+    expect(llegada).toMatchObject({
+      linea: "jardin",
+      referenciaId: "est-001",
+      monto: 5_000,
+      tramo: "21:00 a 22:00",
+    });
+  });
+
+  it("al dueño se le suma el día por horas y la llegada, sin retiro tarde", async () => {
+    const [dueno] = await cobrosPendientesPorCliente(repo);
+    const porTipo = Object.fromEntries(
+      dueno.pendientes.map((p) => [p.tipo, p.monto]),
+    );
+    // 1 h 40 min: día corto. Y nada por "retiro fuera de horario".
+    expect(porTipo).toEqual({ dia: 10_000, llegada: 5_000 });
+    expect(dueno.total).toBe(15_000);
+    expect(await recargosPorDecidir(repo)).toEqual([]);
+  });
+
+  it("cobrarla emite el cobro pendiente y la saca de la cola", async () => {
+    const pago = await cobrarLlegada(repo, "est-001", en("09:00", "2026-06-16"));
+    expect(pago).toMatchObject({
+      concepto: "recargo_llegada_jardin",
+      monto: 5_000,
+      estado: "pendiente",
+    });
+    expect(await llegadasPorDecidir(repo)).toEqual([]);
+  });
+
+  it("perdonarla deja rastro en cero", async () => {
+    const pago = await perdonarLlegada(repo, "est-001");
+    expect(pago).toMatchObject({ monto: 0, estado: "reembolsado" });
+    expect(await llegadasPorDecidir(repo)).toEqual([]);
+  });
+
+  it("no se decide dos veces", async () => {
+    await perdonarLlegada(repo, "est-001");
+    await expect(cobrarLlegada(repo, "est-001")).rejects.toThrow(
+      DecisionImposible,
+    );
+  });
+
+  it("entre las 19:00 y las 21:00 no hay nada que decidir", async () => {
+    montar({
+      estadiasJardin: [
+        { ...DE_NOCHE, inicioProgramado: en("20:48"), inicioReal: en("20:48") },
+      ],
+    });
+    expect(await llegadasPorDecidir(repo)).toEqual([]);
+    await expect(cobrarLlegada(repo, "est-001")).rejects.toThrow(
+      DecisionImposible,
+    );
+  });
+
+  it("mientras el perro sigue en la casa no se ofrece: la llegada se puede corregir", async () => {
+    montar({
+      estadiasJardin: [{ ...DE_NOCHE, finReal: undefined, estado: "presente" }],
+    });
+    expect(await llegadasPorDecidir(repo)).toEqual([]);
+  });
+
+  it("mira la llegada real, no la agendada", async () => {
+    // Agendado a las 18:00, apareció a las 23:20.
+    montar({
+      estadiasJardin: [
+        { ...DE_NOCHE, inicioProgramado: en("18:00"), inicioReal: en("23:20") },
+      ],
+    });
+    const [llegada] = await llegadasPorDecidir(repo);
+    expect(llegada.monto).toBe(12_000);
+  });
+
+  it("vale también para el hotel, con reserva", async () => {
+    montar({ estadiasJardin: [], reservasHotel: [HOTEL_DE_NOCHE] });
+    const [llegada] = await llegadasPorDecidir(repo);
+    expect(llegada).toMatchObject({ linea: "hotel", monto: 8_000 });
+
+    const pago = await cobrarLlegada(repo, "res-001");
+    expect(pago.concepto).toBe("recargo_llegada_hotel");
+  });
+
+  it("en el hotel va junto al saldo, cada uno por lo suyo", async () => {
+    montar({ estadiasJardin: [], reservasHotel: [HOTEL_DE_NOCHE] });
+    const [dueno] = await cobrosPendientesPorCliente(repo);
+    expect(dueno.pendientes.map((p) => p.tipo).sort()).toEqual([
+      "llegada",
+      "saldo_hotel",
+    ]);
+  });
+
+  it("cobrarPendiente y perdonarPendiente la resuelven como a cualquiera", async () => {
+    const [dueno] = await cobrosPendientesPorCliente(repo);
+    const llegada = dueno.pendientes.find((p) => p.tipo === "llegada")!;
+    const perdonada = await perdonarPendiente(repo, llegada);
+    expect(perdonada.monto).toBe(0);
+
+    const dia = dueno.pendientes.find((p) => p.tipo === "dia")!;
+    await expect(perdonarPendiente(repo, dia)).rejects.toThrow(DecisionImposible);
+    const cobrado = await cobrarPendiente(repo, dia, en("09:00", "2026-06-16"));
+    expect(cobrado.monto).toBe(10_000);
   });
 });
