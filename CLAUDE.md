@@ -107,11 +107,34 @@ esa hora y no cuánto rato se quede el perro.
 - **Tampoco se cobra solo**: es una decisión de Administración, igual que el
   retiro tarde (ver "Quién cobra, y cuándo").
 
-**Sin decidir todavía**: qué paga el perro que llega de noche sin reserva y
-**se queda a dormir**. La dueña contestó "solo le cobraría hotel, $1.000 la
-hora", y eso se puede leer de dos maneras (una noche de hotel, o las horas
-a $1.000 cada una). Hoy la app lo trata como un día de jardín por horas más
-el recargo por llegada: hay que preguntarle antes de tocarlo.
+**El perro sin reserva que se queda a dormir paga noche de hotel**
+(decidido por la dueña el 16-12-2026). Antes la app lo trataba como un día
+de jardín por horas. Ahora el cuidador lo registra con **"Se queda a
+dormir"** en "Llegó un perro sin reserva", y entra como una estadía de
+**hotel** ya en curso (`registrarNocheSinReserva`, en
+`lib/servicios/asistencia.ts`):
+
+- **Sin abono y sin cobro.** Nadie reservó, así que no hay nada que
+  restar: cuando se va, el retiro re-cotiza con la hora real y la noche
+  entera aparece en los saldos de hotel de `/admin/pagos`, igual que el día
+  del perro sin reserva aparece en los días por cobrar.
+- **Toda estadía paga al menos un bloque**, así que se estima que se queda
+  24 horas: es lo que paga, y un retiro antes sale al mismo precio. Si se
+  pasa del bloque, paga las horas como cualquier hotel.
+- **El plan de jardín no la cubre** y no se le descuenta un día.
+- **El cupo se revisa también mañana**, porque la noche cruza el día.
+- **Es hotel desde que entra**, no un día de jardín que se convierte al
+  irse: el jardín no cruza días, así que una jornada abierta no aparece en
+  el Hoy de mañana y el cupo de la noche quedaría sin contar.
+- **El recargo por llegar de noche sigue siendo una decisión**, como en
+  cualquier hotel: aparece en la cola de llegadas y se cobra o se perdona.
+  La dueña dijo "solo le cobraría hotel", que se puede leer como "en vez
+  del jardín" o "sin recargo"; queda en la cola, y si no corresponde se
+  perdona ahí.
+
+No necesitó migración: el equipo ya podía insertar en `reservas_hotel`, y
+`lo_que_cuida_la_casa` solo frena al dueño. La prueba de aislamiento lo
+verifica.
 
 ### Planes de jardín
 
@@ -547,8 +570,12 @@ cotización "original" ya era la pisada.
   se va a cobrar.
 - **El saldo nunca es negativo.** Si el perro se va antes y el abono cubre
   más que la estadía, la cola no ofrece nada y **no nace una devolución**:
-  el folleto solo habla de cancelar con 48 horas, no de irse antes. Falta
-  que la dueña diga si esa diferencia se devuelve.
+  el folleto solo habla de cancelar con 48 horas, no de irse antes. La
+  dueña lo dio por cerrado el 16-12-2026 ("como el hotel se abona parcial
+  primero y se paga al cerrar la salida, no debería pasar eso"), así que
+  se queda así. Solo pasa si el perro se va antes de la mitad de lo
+  reservado: reservó cuatro noches ($96.000, abonó $48.000) y se fue
+  después de una ($24.000).
 
 El retiro no pasa por SQL —`reservar_hotel` es la gemela del precio **al
 reservar**—, así que esto no tocó la base. Lo que no se recupera: una
@@ -835,7 +862,12 @@ enfrente lo que necesita saber —cupos libres, vacunas vencidas, plan con
 saldo, cuánto sale— y después registra la realidad.
 
 Lo único que sí se bloquea es registrar dos veces al mismo perro el mismo día:
-eso no es una decisión, es un error.
+eso no es una decisión, es un error. Desde el 16-12 cuenta también una
+reserva de hotel que se pisa con esas horas: ese perro no llegó sin
+reserva, le falta marcar la llegada.
+
+Si **se queda a dormir**, entra como noche de hotel y no como día de
+jardín (ver "Llegar fuera del horario de atención").
 
 Solo aplica a perros que ya son clientes. Uno nuevo necesita su día de prueba
 antes de quedarse, así que no puede entrar por esta vía. **Y eso no se
@@ -2677,8 +2709,8 @@ que se marcó" y "Quién cobra, y cuándo". No tocó la base.
 Ese mismo día la dueña definió el **recargo por llegar fuera del horario de
 atención** ($5.000, $8.000 y $12.000 desde las 21:00) y que el perro que
 llega con el jardín cerrado no paga retiro tarde. Hecho en `pruebas` y
-publicado el 16-12. Ver "Llegar fuera del horario de atención", que deja
-anotada una pregunta abierta: qué paga el que se queda a dormir.
+publicado el 16-12. Ver "Llegar fuera del horario de atención". El que
+se queda a dormir paga noche de hotel: lo contestó la dueña el 16-12.
 
 Y uno del hotel, **arreglado el 3-12 en `pruebas`** (`ae60eee`) y
 **publicado el 16-12**: al marcar la salida, la
@@ -2692,9 +2724,10 @@ los tests pasan por el flujo real. Ver "Quién cobra, y cuándo". No tocó la
 base. Como el abono se lee del cobro, desde que se publicó también salen
 bien las estadías que ya estaban cerradas.
 
-Dos cosas que salieron mirando esto y quedan para la dueña: si el perro se
-va antes y el abono cubre más que la estadía, hoy no se devuelve nada ni
-aparece en ninguna pantalla; y el descuento de segundo perro del hotel solo
+Dos cosas que salieron mirando esto: si el perro se va antes y el abono
+cubre más que la estadía, no se devuelve nada ni aparece en ninguna
+pantalla —la dueña dijo el 16-12 que no debería pasar, así que se queda
+así—; y queda para ella que el descuento de segundo perro del hotel solo
 se da cuando el hermano tiene un día de **jardín** ese día
 (`indiceDeSegundoPerro` mira las estadías del jardín, en la app y en
 `hay_otro_perro_del_dueno`): dos hermanos que se quedan los dos en el hotel
@@ -2711,10 +2744,12 @@ tocó la base. Las dos se verificaron desde afuera: el JS de `/ingresar`
 trae `casosDePrueba`, y el de la portada trae `llegadaFueraDeHorario`,
 que antes de subir no estaba.
 
-Quedan dos preguntas para la dueña que salieron de estos arreglos: qué
-paga el perro que llega de noche sin reserva y se queda a dormir, y si
-se devuelve la diferencia cuando un perro de hotel se va antes y el
-abono cubre más que la estadía.
+Las dos preguntas que salieron de estos arreglos las contestó la dueña
+ese mismo día. El perro que llega de noche sin reserva y se queda a
+dormir **paga noche de hotel**: hecho en `pruebas` con "Se queda a
+dormir" (ver "Llegar fuera del horario de atención"), **sin publicar**.
+Y la diferencia cuando un perro de hotel se va antes "no debería pasar",
+así que no se devuelve nada y queda como estaba.
 
 #### Dónde quedamos (11-11-2026)
 

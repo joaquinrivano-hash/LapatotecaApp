@@ -25,8 +25,10 @@ import {
   type OcupanteRango,
   type ResultadoCapacidad,
 } from "@/lib/rules/capacidad";
+import { indiceDeSegundoPerro } from "@/lib/rules/descuentos";
 import {
   abonoCobrado,
+  calcularPrecioHotel,
   cotizarSalidaHotel,
   saldoHotel,
 } from "@/lib/rules/precio-hotel";
@@ -36,7 +38,12 @@ import {
   recotizarJardin,
 } from "@/lib/rules/precio-jardin";
 import type { RepositorioPatoteca } from "@/lib/repo/tipos";
-import { fechaISO, instanteEn, minutosDelDia } from "@/lib/utils/fecha";
+import {
+  fechaISO,
+  instanteEn,
+  minutosDelDia,
+  rangoFechas,
+} from "@/lib/utils/fecha";
 import type {
   Cliente,
   Cotizacion,
@@ -359,6 +366,12 @@ export interface OpcionesIngreso {
   ahora?: InstanteISO;
   /** Hora estimada de retiro, en minutos del día. Por defecto, el cierre. */
   finEstimadoMinutos?: number;
+  /**
+   * Se queda a dormir: entra como **noche de hotel**, no como día de jardín.
+   * Lo decidió la dueña el 16-12-2026, para el perro que llega de noche sin
+   * reserva y se queda; vale igual para el que llega de día.
+   */
+  seQuedaADormir?: boolean;
   /** Quién lo registró. Es su marca de llegada, igual que en un check-in. */
   marcadoPor?: ID;
 }
@@ -366,8 +379,15 @@ export interface OpcionesIngreso {
 export interface RevisionIngreso {
   perro: Perro;
   cliente: Cliente | null;
+  /** Jardín por el día, u hotel si se queda a dormir. */
+  linea: "jardin" | "hotel";
   /** Si ya tenía una estadía hoy: entonces no es un ingreso nuevo. */
   estadiaExistente: EstadiaJardin | null;
+  /**
+   * Si ya tiene hotel en esas horas. Tampoco es un ingreso nuevo: es una
+   * reserva a la que le falta marcar la llegada.
+   */
+  reservaExistente: ReservaHotel | null;
   admision: ResultadoAdmision;
   capacidad: ResultadoCapacidad;
   cuposDisponibles: number;
@@ -383,64 +403,118 @@ export interface RevisionIngreso {
 /** Todo lo que el staff necesita ver antes de dejar entrar a un perro. */
 export async function revisarIngreso(
   repo: RepositorioPatoteca,
-  { perroId, ahora = new Date().toISOString(), finEstimadoMinutos }: OpcionesIngreso,
+  {
+    perroId,
+    ahora = new Date().toISOString(),
+    finEstimadoMinutos,
+    seQuedaADormir = false,
+  }: OpcionesIngreso,
 ): Promise<RevisionIngreso> {
   const perro = await repo.perros.obtener(perroId);
   if (!perro) throw new Error(`No existe el perro ${perroId}`);
 
+  const linea = seQuedaADormir ? "hotel" : "jardin";
   const fecha = fechaISO(ahora);
-  const [cliente, estadiasDelDia, reservas, planes] = await Promise.all([
-    repo.clientes.obtener(perro.clienteId),
-    repo.estadiasJardin.porFecha(fecha),
-    repo.reservasHotel.enRango(fecha, fecha),
-    repo.planes.porPerro(perroId),
-  ]);
+  // El que se queda a dormir paga un bloque de hotel, así que eso es lo que
+  // se estima que se queda: no hay otra hora honesta que poner, y un retiro
+  // antes sale al mismo precio. El cupo se revisa hasta ahí, cruzando el día.
+  const fin =
+    linea === "hotel"
+      ? new Date(
+          new Date(ahora).getTime() + NEGOCIO.hotel.horasPorBloque * 3_600_000,
+        ).toISOString()
+      : instanteEn(fecha, finEstimadoMinutos ?? NEGOCIO.jardin.horaCierre * 60);
+  const hasta = fechaISO(fin);
 
-  const fin = instanteEn(fecha, finEstimadoMinutos ?? NEGOCIO.jardin.horaCierre * 60);
+  const [cliente, estadiasDelDia, estadiasDespues, reservas, planes] =
+    await Promise.all([
+      repo.clientes.obtener(perro.clienteId),
+      repo.estadiasJardin.porFecha(fecha),
+      hasta > fecha
+        ? repo.estadiasJardin.enRango(fecha, hasta)
+        : Promise.resolve([]),
+      repo.reservasHotel.enRango(fecha, hasta),
+      // El plan de jardín no cubre una noche de hotel.
+      linea === "jardin" ? repo.planes.porPerro(perroId) : Promise.resolve([]),
+    ]);
+
   const planDisponible = elegirPlanParaUsar(planes, perroId, fecha);
   const origen: EstadiaJardin["origen"] = planDisponible ? "plan" : "dia_suelto";
 
   // El segundo perro del mismo dueño en el día tiene su descuento.
-  const indicePerro = estadiasDelDia.filter(
-    (e) => e.clienteId === perro.clienteId && e.estado !== "cancelada",
-  ).length;
+  const indicePerro = indiceDeSegundoPerro(
+    estadiasDelDia,
+    perro.clienteId,
+    perroId,
+  );
 
   const existentes: OcupanteRango[] = [
     ...ocupantesDeReservas(reservas),
-    ...ocupantesDeEstadias(estadiasDelDia),
+    ...ocupantesDeEstadias(
+      // `enRango` ya trae el día de hoy cuando se mira más allá.
+      hasta > fecha ? estadiasDespues : estadiasDelDia,
+    ),
   ];
 
   const capacidad = verificarCapacidad(
-    [{ perroId, linea: "jardin", inicio: ahora, fin }],
+    [{ perroId, linea, inicio: ahora, fin }],
     existentes,
   );
 
   const admision = evaluarAdmision(perro, { fecha });
 
+  const cotizacionEstimada =
+    linea === "hotel"
+      ? {
+          ...calcularPrecioHotel({ inicio: ahora, fin, indicePerro }),
+          // Sin abono: nadie reservó. La noche entera queda en el saldo, que
+          // Administración emite cuando se va, igual que el día del perro
+          // sin reserva. Con `abono: 0` el retiro y la cola de saldos ven
+          // que no hay nada que restar.
+          abono: 0,
+        }
+      : // El retiro es una estimación, así que acá no hay recargo: sale de
+        // la hora real de salida, cuando ocurra.
+        calcularPrecioJardin({
+          inicio: ahora,
+          fin,
+          origen,
+          indicePerro,
+          retiroEstimado: true,
+        });
+
   return {
     perro,
     cliente,
+    linea,
     estadiaExistente:
       estadiasDelDia.find(
         (e) => e.perroId === perroId && e.estado !== "cancelada",
       ) ?? null,
+    reservaExistente:
+      reservas.find(
+        (r) =>
+          r.perroId === perroId &&
+          (r.estado === "pendiente" ||
+            r.estado === "confirmada" ||
+            r.estado === "en_curso") &&
+          r.inicioProgramado < fin &&
+          (r.finReal ?? r.finProgramado) > ahora,
+      ) ?? null,
     admision,
     capacidad,
+    // El día más lleno de los que toca: para una noche, también mañana.
     cuposDisponibles: Math.max(
       0,
       NEGOCIO.capacidad.maximoSimultaneo -
-        calcularOcupacionDia(fecha, existentes).pico,
+        Math.max(
+          ...rangoFechas(fecha, hasta).map(
+            (dia) => calcularOcupacionDia(dia, existentes).pico,
+          ),
+        ),
     ),
     planDisponible,
-    // El retiro es una estimación, así que acá no hay recargo: sale de la
-    // hora real de salida, cuando ocurra.
-    cotizacionEstimada: calcularPrecioJardin({
-      inicio: ahora,
-      fin,
-      origen,
-      indicePerro,
-      retiroEstimado: true,
-    }),
+    cotizacionEstimada,
     inicio: ahora,
     fin,
     sinReparos: admision.admitido && capacidad.hayCupo,
@@ -465,21 +539,22 @@ export class IngresoBloqueado extends Error {
 }
 
 /**
- * Registra al perro que llegó sin reserva, ya adentro y con la hora real.
- *
- * Con reparos (admisión o cupo) hay que pasar `forzar`: así el override queda
- * siendo una decisión explícita de quien está mirando al perro, y no un
- * descuido del sistema.
+ * Lo que no deja registrar a un perro sin reserva, sea por el día o por la
+ * noche. Lo único que no se fuerza es lo que no es una decisión.
  */
-export async function registrarIngreso(
-  repo: RepositorioPatoteca,
-  opciones: OpcionesIngreso & { forzar?: boolean },
-): Promise<ResultadoIngreso> {
-  const revision = await revisarIngreso(repo, opciones);
-
+function revisarAntesDeRegistrar(
+  revision: RevisionIngreso,
+  forzar: boolean | undefined,
+): void {
   if (revision.estadiaExistente) {
     throw new IngresoBloqueado(
       `${revision.perro.nombre} ya está agendado hoy.`,
+      revision,
+    );
+  }
+  if (revision.reservaExistente) {
+    throw new IngresoBloqueado(
+      `${revision.perro.nombre} ya tiene hotel en esas horas.`,
       revision,
     );
   }
@@ -497,12 +572,30 @@ export async function registrarIngreso(
     );
   }
 
-  if (!revision.sinReparos && !opciones.forzar) {
+  if (!revision.sinReparos && !forzar) {
     throw new IngresoBloqueado(
       `${revision.perro.nombre} no cumple algún requisito o no hay cupo.`,
       revision,
     );
   }
+}
+
+/**
+ * Registra al perro que llegó sin reserva, ya adentro y con la hora real.
+ *
+ * Con reparos (admisión o cupo) hay que pasar `forzar`: así el override queda
+ * siendo una decisión explícita de quien está mirando al perro, y no un
+ * descuido del sistema.
+ */
+export async function registrarIngreso(
+  repo: RepositorioPatoteca,
+  opciones: Omit<OpcionesIngreso, "seQuedaADormir"> & { forzar?: boolean },
+): Promise<ResultadoIngreso> {
+  const revision = await revisarIngreso(repo, {
+    ...opciones,
+    seQuedaADormir: false,
+  });
+  revisarAntesDeRegistrar(revision, opciones.forzar);
 
   const { perro, planDisponible, inicio, fin, cotizacionEstimada } = revision;
 
@@ -544,6 +637,59 @@ export async function registrarIngreso(
   // se pierde: aparece en la cola de días por cobrar hasta que alguien la
   // emita.
   return { estadia, planUsado, revision };
+}
+
+export interface ResultadoNoche {
+  reserva: ReservaHotel;
+  revision: RevisionIngreso;
+}
+
+/**
+ * Registra al perro sin reserva que **se queda a dormir**: paga noche de
+ * hotel, no un día de jardín por horas. Lo decidió la dueña el 16-12-2026.
+ *
+ * Entra como una estadía de hotel ya en curso, sin abono —nadie reservó— y
+ * sin cobro: cuando se va, el retiro la vuelve a cotizar con la hora real y
+ * la noche entera aparece en "saldos de hotel" para que Administración la
+ * emita, igual que el día del perro sin reserva. Si llegó después de las
+ * 21:00, el recargo por llegada queda para decidir como en cualquier hotel.
+ *
+ * Y tiene que ser hotel desde que entra, no un día de jardín que se
+ * convierte al irse: el hotel cruza días y el jardín no. Una jornada que
+ * sigue abierta al día siguiente no aparece en el Hoy de mañana, y el cupo
+ * de la noche quedaría sin contar.
+ */
+export async function registrarNocheSinReserva(
+  repo: RepositorioPatoteca,
+  opciones: Omit<OpcionesIngreso, "seQuedaADormir" | "finEstimadoMinutos"> & {
+    forzar?: boolean;
+  },
+): Promise<ResultadoNoche> {
+  const revision = await revisarIngreso(repo, {
+    ...opciones,
+    seQuedaADormir: true,
+  });
+  revisarAntesDeRegistrar(revision, opciones.forzar);
+
+  const { perro, inicio, fin, cotizacionEstimada } = revision;
+
+  const reserva = await repo.reservasHotel.crear({
+    clienteId: perro.clienteId,
+    perroId: perro.id,
+    inicioProgramado: inicio,
+    finProgramado: fin,
+    inicioReal: inicio,
+    // Registrarlo es marcar su llegada, igual que en el jardín.
+    inicioMarcadoEn: inicio,
+    inicioMarcadoPor: opciones.marcadoPor,
+    paseosContratados: 0,
+    estado: "en_curso",
+    cotizacion: cotizacionEstimada,
+    abonoPagado: false,
+    creadaEn: inicio,
+  });
+
+  return { reserva, revision };
 }
 
 /**

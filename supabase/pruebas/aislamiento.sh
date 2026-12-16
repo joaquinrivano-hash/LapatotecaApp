@@ -798,6 +798,12 @@ intento_como "$STAFF" "el cuidador registra igual con la casa llena" "26" \
   "$(como_la_casa "$LLENAR" "$STAFF") insert into estadias_jardin (cliente_id, perro_id, fecha, inicio_programado, fin_programado, origen, estado)
      values ('$ANA_CLI', '$LOLA', current_date + 3, $EN3, $EN3 + interval '8 hours', 'dia_suelto', 'esperada');
    select count(*) from estadias_jardin where fecha = current_date + 3;"
+# El perro sin reserva que se queda a dormir entra como hotel ya en curso
+# (16-12-2026): lo registra el cuidador, con la hora que ya pasó y sin abono.
+intento_como "$STAFF" "el cuidador registra una noche sin reserva" "en_curso" \
+  "insert into reservas_hotel (cliente_id, perro_id, inicio_programado, fin_programado, inicio_real, inicio_marcado_en, estado, cotizacion, paseos_contratados, abono_pagado)
+     values ('$ANA_CLI', '$LOLA', now(), now() + interval '24 hours', now(), now(), 'en_curso', '{\"total\": 24000, \"abono\": 0}'::jsonb, 0, false)
+   returning estado;"
 
 echo "▸ repetir un archivo suelto no rompe los demás"
 psql -h "$D" -U postgres -v ON_ERROR_STOP=1 -q \
