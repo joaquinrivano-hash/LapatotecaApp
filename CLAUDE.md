@@ -315,7 +315,7 @@ app/
                · equipo/bienvenida/ (donde llega el correo de invitación)
   ingresar/    login (correo y contraseña, o el selector en el prototipo)
                · clave/ (contraseña nueva desde el correo)
-  staff/       Hoy · tareas · buscar · reportes · incidentes
+  staff/       Hoy · tareas · comidas · buscar · reportes · incidentes
   admin/       KPIs · calendario · clientes · pagos · planes · inventario
                tareas (las tareas diarias del equipo)
                configuracion (qué se le pide a una ficha, listas, WhatsApp
@@ -1864,6 +1864,47 @@ tablas llevan otro nombre (`tareas_diarias`, `registros_de_tareas_diarias`)
 a propósito: si algún día se trae aquella rama, sus `tareas` y
 `registros_de_tareas` no chocan con estas.
 
+### Las comidas del día
+
+`lib/rules/comidas.ts`, `lib/servicios/comidas.ts`, `/staff/comidas` y la
+tarjeta de Hoy (`components/staff/resumen-comidas.tsx`). Lo pidió la dueña
+el 16-12-2026: "una sección en cuidador, donde salgan las comidas que debe
+dar". Es la ficha dada vuelta: la ficha dice qué come UN perro, y a la hora
+de almuerzo la pregunta es quiénes comen ahora y cuánto.
+
+- **Una lista por comida** —desayuno, almuerzo y cena, siempre las tres— con
+  el plato de ESA comida: "½ taza", no "½ taza en desayuno y 1 taza en
+  cena" (`describirPlato`). Leer la línea entera con el plato en la mano es
+  la cuenta que esto ahorra.
+- **Come el que está en la casa a esa hora.** La ficha cuenta cómo come el
+  perro en su vida, no en su visita: el de jardín que viene de 9 a 18
+  almuerza acá aunque también desayune y cene. Las horas son
+  `NEGOCIO.comidas.horas` (08:00, 13:00 y 19:30, las mismas de las tareas
+  sugeridas): **las puso una sesión** y hay que ajustarlas a la casa.
+- **Quién está** sale de `visitasDelDia`: el que no llega cuenta con sus
+  horas agendadas ("Llega a las 10:00"); el que está, desde que llegó y
+  hasta su retiro agendado **o hasta ahora, lo que sea más tarde** —el que
+  debía irse a las 18:00 y sigue acá a las 19:40 también cena—; el que ya
+  se fue queda apagado en lo que alcanzó a comer.
+- **Las alergias van en la misma fila**, en ámbar: es donde se mira con la
+  comida en la mano.
+- **"No come acá" es una respuesta, no un vacío**: va en su propia lista,
+  para que nadie le sirva por las dudas.
+- **La ficha que no alcanza se dice.** Sin comida anotada, o con comida
+  pero sin decir en qué comidas, el perro no cabe en ninguna lista:
+  esconderlo sería dejarlo sin comer. Va en "Pregúntale a su dueño", con lo
+  que la ficha sí diga, y la tarjeta de Hoy lo avisa.
+- **"La que viene"** se decide en el render y con un margen
+  (`minutosDeMargen`): a las 13:20 sigue siendo el almuerzo.
+- **Es de solo lectura**, y por eso no necesitó migración: no se marca qué
+  se sirvió. Si la dueña lo pide, es una tabla como
+  `registros_de_tareas_diarias`.
+- **Va como tarjeta en Hoy y no como pestaña**: la barra de abajo tiene
+  cinco, y con seis "Incidentes" no cabe en un teléfono de 360 de ancho.
+  Mientras se mira, la pestaña marcada sigue siendo Hoy.
+- En la demo, Luna y Simón (hotel) desayunan y cenan, Maia almuerza con su
+  alergia al pollo, y Chispa —en su día de prueba— no tiene comida anotada.
+
 ### El calendario y su semáforo
 
 En la tira de días el color va al revés de un semáforo de alerta: **verde desde
@@ -2947,6 +2988,13 @@ saber quien lo publique:
 - **La demo**: Maia se va a las 21:20 y es el retiro tarde por decidir
   ($5.000); el de Rocco, con plan, sigue perdonado.
 
+**El 16-12, las comidas del cuidador.** La dueña pidió una sección con
+las comidas que hay que dar. Hecho en `pruebas` y subido a la demo, **sin
+publicar**: falta su permiso. No toca la base. Ver "Las comidas del día".
+Cierra E3 de la lista del 11-11. De paso, las tres pestañas de Hoy ("Por
+llegar", "Adentro", "Se fueron") se salían 3 px en un teléfono de 320 de
+ancho y se les achicó el margen.
+
 #### Dónde quedamos (11-11-2026)
 
 El backlog completo del 11-11. **Quedó como historia** —el corte vigente
@@ -3087,10 +3135,9 @@ podría ir, no una decisión:
    `NEGOCIO.reportes.ventanas`) todavía no se aplican en esa pantalla (ver
    sección 8). ¿Avisar cuándo toca mandar y a qué perros les falta el
    reporte de esa ventana?
-3. **Comidas.** La ficha ya guarda marca, medida y raciones por comida
-   (`describirAlimentacion`). ¿Una vista de la hora de comer —quién come
-   qué y cuánto, en la mañana, al almuerzo y en la tarde— para los perros
-   que están en la casa, que se marca dada?
+3. ~~**Comidas.**~~ — hecho el 16-12, cuando la dueña lo pidió: la
+   pantalla de comidas del cuidador (ver "Las comidas del día"). De solo
+   lectura; marcar lo servido quedó sin hacer.
 
 **Orden sugerido:** A1 y A2 primero (sin eso el portal no agenda); después
 C1 junto con A6 y A7 en una sola tanda.
@@ -3489,6 +3536,12 @@ tema tiene su explicación más arriba en este archivo.
   lista del día y sus horas recomendadas, y `/admin/tareas` para definirlas
   por día de la semana y periodicidad (ver "Las tareas diarias").
   Publicado el 16-12, con su migración corrida.
+- **El retiro tarde con la regla del 11-11** (16-12): con plan, $500 cada
+  media hora entre las 19:00 y las 21:00; pasadas las 21:00, $5.000 para
+  todos; sin gracia (ver "Jardín"). En `pruebas` y en la demo, sin publicar.
+- **Las comidas del día** (16-12): qué hay que servirle a cada perro que
+  está en la casa, comida por comida, desde una tarjeta de Hoy (ver "Las
+  comidas del día"). En `pruebas` y en la demo, sin publicar.
 
 ## 6. Comandos
 

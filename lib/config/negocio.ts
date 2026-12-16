@@ -315,6 +315,26 @@ export const NEGOCIO = {
     precisionMaximaM: 150,
   },
 
+  /**
+   * Las comidas que se dan en la casa.
+   *
+   * La hora dice **a quién le toca**: come el perro que está en la casa a
+   * esa hora. El de jardín que viene de 9 a 18 almuerza acá, aunque su
+   * ficha diga que en su casa también desayuna y cena.
+   *
+   * Son las mismas horas de las tareas sugeridas. Las puso una sesión el
+   * 16-12-2026: hay que ajustarlas a como come la casa.
+   */
+  comidas: {
+    horas: { desayuno: "08:00", almuerzo: "13:00", cena: "19:30" },
+    /**
+     * Cuánto después de su hora una comida sigue siendo "la que viene".
+     * Con veinte perros el almuerzo de las 13:00 se termina de servir a
+     * las 13:40, y la pantalla no puede saltar a la cena a las 13:01.
+     */
+    minutosDeMargen: 45,
+  },
+
   /** Las tareas diarias del equipo. */
   tareasDiarias: {
     /** Lo que se puede elegir en "cada cuántas semanas". */

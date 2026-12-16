@@ -16,6 +16,7 @@ import {
   saldosPorEmitir,
   serviciosPorConfirmar,
 } from "@/lib/servicios/cobros-pendientes";
+import { cargarComidasDelDia } from "@/lib/servicios/comidas";
 import { cumpleanosDeHoy } from "@/lib/servicios/cumpleanos";
 import {
   diasDePruebaPorEvaluar,
@@ -234,6 +235,28 @@ describe("cada caso aparece donde se atiende", () => {
   });
 });
 
+describe("las comidas del día tienen a quién servirle", () => {
+  it("cada comida, lo que no dice la ficha y las alergias", async () => {
+    const repo = repoDeCasos(HOY);
+    const dia = await cargarComidasDelDia(repo, HOY, `${HOY}T15:00:00Z`);
+    const nombres = (i: number) => dia.comidas[i].platos.map((p) => p.perro.nombre);
+
+    // Los dos del hotel desayunan y cenan en la casa.
+    expect(nombres(0)).toEqual(expect.arrayContaining(["Luna", "Simón"]));
+    expect(nombres(2)).toEqual(["Luna", "Simón"]);
+    expect(dia.comidas[2].platos[0].queServir).toBe(
+      "Proplan · ½ taza · con una cucharada de lata",
+    );
+
+    // Maia almuerza, y su alergia va en la misma fila.
+    const maia = dia.comidas[1].platos.find((p) => p.perro.nombre === "Maia");
+    expect(maia?.alergias).toContain("pollo");
+
+    // Chispa vino a su día de prueba sin la comida anotada.
+    expect(dia.porPreguntar.map((p) => p.perro.nombre)).toEqual(["Chispa"]);
+  });
+});
+
 describe("las tareas diarias parten cargadas", () => {
   it("son las sugeridas, y el botón de cargarlas no las repite", async () => {
     const repo = repoDeCasos(HOY);
@@ -284,6 +307,10 @@ describe("los casos se sostienen cualquier día que se regenere", () => {
     expect((await diasPorCobrar(repo)).length).toBe(1);
     expect((await saldosPorEmitir(repo)).length).toBe(1);
     expect((await devolucionesPorTransferir(repo)).length).toBe(1);
+
+    // Ni con la pantalla de comidas vacía: en el hotel siempre hay alguien.
+    const comidas = await cargarComidasDelDia(repo, hoy, `${hoy}T15:00:00Z`);
+    expect(comidas.comidas[2].platos.length).toBeGreaterThan(0);
 
     // Ningún día deja al cuidador con la pestaña Tareas en blanco.
     expect((await cargarTareasDelDia(repo, hoy)).tareas.length).toBeGreaterThan(0);

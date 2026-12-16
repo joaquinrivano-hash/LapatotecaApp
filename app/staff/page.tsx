@@ -16,6 +16,7 @@ import {
   type ItemAsistencia,
 } from "@/components/staff/fila-asistencia";
 import { FicharTurno } from "@/components/staff/fichar-turno";
+import { ResumenComidas } from "@/components/staff/resumen-comidas";
 import { ResumenTareas } from "@/components/staff/resumen-tareas";
 import { useSesion } from "@/lib/store/sesion";
 import { AgregarPerro } from "@/components/staff/agregar-perro";
@@ -197,11 +198,13 @@ export default function Hoy() {
 
       <ResumenTareas hoy={hoy} />
 
+      <ResumenComidas hoy={hoy} />
+
       <AgregarPerro />
 
       <Tabs defaultValue="por-llegar">
         <TabsList>
-          <TabsTrigger value="por-llegar">
+          <TabsTrigger value="por-llegar" className="px-2 min-[360px]:px-4">
             Por llegar
             {porLlegar.length > 0 && (
               <span className="bg-primary/15 text-primary rounded-full px-1.5 text-xs tabular-nums">
@@ -209,7 +212,7 @@ export default function Hoy() {
               </span>
             )}
           </TabsTrigger>
-          <TabsTrigger value="adentro">
+          <TabsTrigger value="adentro" className="px-2 min-[360px]:px-4">
             Adentro
             {adentro.length > 0 && (
               <span className="bg-success/15 text-success rounded-full px-1.5 text-xs tabular-nums">
@@ -217,7 +220,9 @@ export default function Hoy() {
               </span>
             )}
           </TabsTrigger>
-          <TabsTrigger value="se-fueron">Se fueron</TabsTrigger>
+          <TabsTrigger value="se-fueron" className="px-2 min-[360px]:px-4">
+            Se fueron
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="por-llegar" className="mt-3 space-y-2">

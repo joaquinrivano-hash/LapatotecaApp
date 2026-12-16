@@ -358,7 +358,7 @@ function describirRacion(
  *
  * Media taza va en singular: "½ tazas" no lo dice nadie.
  */
-function pluralizarUnidad(cantidad: number, unidad: UnidadRacion): string {
+export function pluralizarUnidad(cantidad: number, unidad: UnidadRacion): string {
   const etiqueta = ETIQUETA_UNIDAD[unidad];
   return cantidad <= 1 ? etiqueta.una : etiqueta.varias;
 }

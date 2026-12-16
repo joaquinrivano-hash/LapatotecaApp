@@ -99,8 +99,12 @@ export default function StaffLayout({
       <nav className="bg-card/95 fixed inset-x-0 bottom-0 z-30 border-t border-border/60 backdrop-blur-sm">
         <div className="mx-auto flex w-full max-w-2xl items-stretch justify-around gap-1 px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           {NAVEGACION.map(({ href, etiqueta, icono: Icono }) => {
+            // Las comidas se abren desde Hoy y no tienen pestaña propia
+            // (con seis no caben en un teléfono angosto): siguen siendo Hoy.
             const activo =
-              href === "/staff" ? ruta === href : ruta.startsWith(href);
+              href === "/staff"
+                ? ruta === href || ruta.startsWith("/staff/comidas")
+                : ruta.startsWith(href);
             return (
               <Link
                 key={href}

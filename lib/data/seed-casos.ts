@@ -672,6 +672,14 @@ export function generarSeedDeCasos(hoy: FechaISO = hoyISO()): DatosPatoteca {
     pesoKg: 12.5,
     sexo: "hembra",
     esterilizado: true,
+    // Está en el hotel: desayuna y cena acá, y lleva algo mezclado. Es lo
+    // que llena el desayuno y la cena de la pantalla de comidas.
+    alimentacion: {
+      marca: "Proplan",
+      unidad: "taza",
+      raciones: [{ cantidad: 0.5, comidas: ["desayuno", "cena"] }],
+      mezclarCon: "una cucharada de lata",
+    },
     haceDias: 310,
   });
   const simon = perro({
@@ -681,6 +689,11 @@ export function generarSeedDeCasos(hoy: FechaISO = hoyISO()): DatosPatoteca {
     pesoKg: 13.2,
     sexo: "macho",
     notas: "Juega fuerte con los grandes, ojo con los chiquititos.",
+    alimentacion: {
+      marca: "Proplan",
+      unidad: "taza",
+      raciones: [{ cantidad: 1, comidas: ["desayuno", "cena"] }],
+    },
     haceDias: 310,
   });
 
@@ -884,6 +897,9 @@ export function generarSeedDeCasos(hoy: FechaISO = hoyISO()): DatosPatoteca {
     sexo: "hembra",
     fechaNacimiento: sumarMeses(hoy, -14),
     diaDePrueba: { estado: "agendado", fecha: d(0) },
+    // Recién inscrita y sin la comida anotada: en la pantalla de comidas
+    // sale en "Pregúntale a su dueño".
+    alimentacion: undefined,
     haceDias: 9,
   });
   const lola = perro({
