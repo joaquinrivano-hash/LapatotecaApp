@@ -55,6 +55,8 @@ import type {
   SistemaRepo,
   SuscripcionRepo,
   TurnoRepo,
+  RegistroDeTareaDiariaRepo,
+  TareaDiariaRepo,
 } from "@/lib/repo/tipos";
 import { configuracionPorDefecto } from "@/lib/rules/alta-perro";
 import { devolucionJardinConAviso } from "@/lib/rules/precio-jardin";
@@ -78,6 +80,8 @@ import type {
   ServicioAgendado,
   Suscripcion,
   Turno,
+  RegistroDeTareaDiaria,
+  TareaDiaria,
 } from "@/lib/types";
 import { fechaISO, hoyISO } from "@/lib/utils/fecha";
 
@@ -587,6 +591,20 @@ class TurnosSupabase extends ColeccionSupabase<Turno> implements TurnoRepo {
   }
 }
 
+class TareasDiariasSupabase
+  extends ColeccionSupabase<TareaDiaria>
+  implements TareaDiariaRepo {}
+
+class RegistrosDeTareasDiariasSupabase
+  extends ColeccionSupabase<RegistroDeTareaDiaria>
+  implements RegistroDeTareaDiariaRepo
+{
+  /** `fecha` es `date`: el filtro es exacto, igual que en los turnos. */
+  porFecha(fecha: FechaISO) {
+    return this.porColumna("fecha", fecha);
+  }
+}
+
 class NotificacionesSupabase
   extends ColeccionSupabase<Notificacion>
   implements NotificacionRepo
@@ -973,6 +991,8 @@ const TABLAS_DEL_DOMINIO = [
   ["mensajes", "mensajes"],
   ["notificaciones", "notificaciones"],
   ["turnos", "turnos"],
+  ["tareasDiarias", "tareas_diarias"],
+  ["registrosDeTareasDiarias", "registros_de_tareas_diarias"],
 ] as const;
 
 function sistemaDe(
@@ -1079,6 +1099,12 @@ export function crearRepositorioSupabase(
     incidentes: new IncidentesSupabase(cliente, "incidentes", "fecha"),
     mensajes: new MensajesSupabase(cliente, "mensajes", "creado_en"),
     turnos: new TurnosSupabase(cliente, "turnos", "fecha"),
+    tareasDiarias: new TareasDiariasSupabase(cliente, "tareas_diarias", "orden"),
+    registrosDeTareasDiarias: new RegistrosDeTareasDiariasSupabase(
+      cliente,
+      "registros_de_tareas_diarias",
+      "marcado_en",
+    ),
     notificaciones: new NotificacionesSupabase(
       cliente,
       "notificaciones",

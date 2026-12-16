@@ -43,6 +43,8 @@ import type {
   SistemaRepo,
   SuscripcionRepo,
   TurnoRepo,
+  RegistroDeTareaDiariaRepo,
+  TareaDiariaRepo,
 } from "@/lib/repo/tipos";
 import { fechaISO, hoyISO } from "@/lib/utils/fecha";
 import type {
@@ -64,6 +66,8 @@ import type {
   ServicioAgendado,
   Suscripcion,
   Turno,
+  RegistroDeTareaDiaria,
+  TareaDiaria,
 } from "@/lib/types";
 
 export const CLAVE_ALMACEN = "patoteca:datos:v1";
@@ -432,6 +436,19 @@ class TurnosLocal extends ColeccionLocal<Turno> implements TurnoRepo {
   }
 }
 
+class TareasDiariasLocal
+  extends ColeccionLocal<TareaDiaria>
+  implements TareaDiariaRepo {}
+
+class RegistrosDeTareasDiariasLocal
+  extends ColeccionLocal<RegistroDeTareaDiaria>
+  implements RegistroDeTareaDiariaRepo
+{
+  porFecha(fecha: FechaISO) {
+    return this.filtrar((r) => r.fecha === fecha);
+  }
+}
+
 function normalizarDatos(datos: DatosPatoteca): DatosPatoteca {
   const vacias: (keyof DatosPatoteca)[] = [
     "clientes",
@@ -450,6 +467,8 @@ function normalizarDatos(datos: DatosPatoteca): DatosPatoteca {
     "mensajes",
     "notificaciones",
     "turnos",
+    "tareasDiarias",
+    "registrosDeTareasDiarias",
   ];
 
   for (const clave of vacias) {
@@ -748,6 +767,16 @@ export function crearRepositorioLocal(
     incidentes: new IncidentesLocal(ctx, "inc", (d) => d.incidentes),
     mensajes: new MensajesLocal(ctx, "msg", (d) => d.mensajes),
     turnos: new TurnosLocal(ctx, "turno", (d) => d.turnos ?? []),
+    tareasDiarias: new TareasDiariasLocal(
+      ctx,
+      "tarea",
+      (d) => d.tareasDiarias ?? [],
+    ),
+    registrosDeTareasDiarias: new RegistrosDeTareasDiariasLocal(
+      ctx,
+      "regtarea",
+      (d) => d.registrosDeTareasDiarias ?? [],
+    ),
     notificaciones: new NotificacionesLocal(ctx, "avi", (d) => d.notificaciones),
     agenda: crearAgendaLocal({
       estadiasJardin,

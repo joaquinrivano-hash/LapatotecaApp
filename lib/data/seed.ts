@@ -74,6 +74,8 @@ Cliente,
   TipoIncidente,
   Turno,
   Vacuna,
+  RegistroDeTareaDiaria,
+  TareaDiaria,
 } from "@/lib/types";
 
 /**
@@ -113,6 +115,12 @@ export interface DatosPatoteca {
   notificaciones: Notificacion[];
   /** La planilla de turnos. El seed no la llena: se arma a mano. */
   turnos: Turno[];
+  /**
+   * Las tareas diarias y lo que el equipo marcó. El seed no las llena:
+   * /admin/tareas ofrece cargar las sugeridas, y de ahí las ajusta la casa.
+   */
+  tareasDiarias: TareaDiaria[];
+  registrosDeTareasDiarias: RegistroDeTareaDiaria[];
   /** Lo que Administración exige en una ficha nueva. */
   configuracion: Configuracion;
 }
@@ -993,6 +1001,8 @@ export function generarSeed(
     // La planilla se arma a mano: inventar turnos de 60 días atrás sería
     // llenar la pantalla de datos que nadie escribió.
     turnos: [],
+    tareasDiarias: [],
+    registrosDeTareasDiarias: [],
     reservasHotel,
     estadiasJardin,
     planes,
