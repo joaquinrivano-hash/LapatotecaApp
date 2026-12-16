@@ -26,8 +26,12 @@ import { PRECIOS } from "@/lib/config/precios";
 import { formatearCLP } from "@/lib/utils/moneda";
 
 /**
- * Las fotos son del folleto de agosto 2026: perros reales de la casa, no banco
- * de imágenes. Viven en `public/fotos`.
+ * Las fotos son de perros reales de la casa, no de un banco de imágenes.
+ * Las de las tarjetas las eligió la casa (carpeta "FOTOS APP LAPATOTECA /
+ * PAGINA INICIO" de su Drive, 4-12-2026) y viven en `public/fotos/portada`,
+ * en JPG y sin los datos del celular: dos venían en HEIC, que la mayoría de
+ * los navegadores no muestra, y el EXIF de una foto de iPhone trae dónde se
+ * sacó. Las demás son del folleto de agosto 2026.
  */
 interface Servicio {
   icono: LucideIcon;
@@ -73,8 +77,8 @@ const SERVICIOS: Servicio[] = [
   {
     icono: Ticket,
     titulo: "Planes de jardín",
-    foto: "/fotos/patio.jpg",
-    alt: "Varios perros sueltos en el patio de la casa",
+    foto: "/fotos/portada/planes.jpg",
+    alt: "Un grupo de perros sentados en el piso de la casa, mirando a la cámara",
     // Primero para qué sirve, después la regla: "mensuales y por
     // adelantado" no le dice a nadie si esto es para su perro.
     bajada:
@@ -100,8 +104,8 @@ const SERVICIOS: Servicio[] = [
   {
     icono: Moon,
     titulo: "Hotel",
-    foto: "/fotos/grupo.webp",
-    alt: "Varios perros descansando juntos en el patio de césped, frente al muro de colores de la casa",
+    foto: "/fotos/portada/hotel.jpg",
+    alt: "Perros descansando en las camas y los cojines de una pieza de la casa",
     bajada: "¡Estadía por una o varias noches!",
     filas: [
       ["Por hora", PRECIOS.hotel.horaExtra],
@@ -116,9 +120,9 @@ const SERVICIOS: Servicio[] = [
   {
     icono: Bath,
     titulo: "Spa",
-    foto: "/fotos/spa.webp",
+    foto: "/fotos/portada/spa.jpg",
     encuadre: "object-top",
-    alt: "Perro con pañuelo de huellas sentado sobre una manta rosada, recién bañado",
+    alt: "Perro recién bañado con un pañuelo de huellas, sentado sobre una manta rosada",
     bajada: "Te lo entregamos limpiecito.",
     // El afiche es una matriz de pelo por tamaño, así que la tarjeta
     // también: con "precios desde" el dueño no sabe cuál es el suyo. Las
@@ -131,8 +135,8 @@ const SERVICIOS: Servicio[] = [
   {
     icono: Footprints,
     titulo: "Paseos",
-    foto: "/fotos/paseos.jpg",
-    alt: "Perro paseando por la vereda entre hojas de otoño",
+    foto: "/fotos/portada/paseos.jpg",
+    alt: "Perro blanco con arnés rosado, feliz en su paseo por la vereda",
     bajada:
       "Puedes incluir paseos a la estadía de tu perrito. Sector Providencia.",
     filas: PRECIOS_DEL_AFICHE.paseo.filas,
@@ -142,8 +146,10 @@ const SERVICIOS: Servicio[] = [
   {
     icono: Car,
     titulo: "Traslados",
-    foto: "/fotos/traslados.jpg",
-    alt: "Perro con arnés y cinturón de seguridad en el asiento del auto",
+    foto: "/fotos/portada/traslados.jpg",
+    // Las orejas llegan casi al borde de arriba: al centro se cortan.
+    encuadre: "object-top",
+    alt: "Perro con arnés y cinturón de seguridad, sentado en el asiento del auto",
     bajada:
       "Cada perrito viaja solo, junto a su debido cinturón de seguridad.",
     // La tarifa de punta no es letra chica: es el doble de información que

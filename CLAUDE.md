@@ -2567,6 +2567,7 @@ afuera, y se actualiza cuando cambia:
 | Buscador de direcciones | Llave de Google Cloud con el correo de la empresa, restringida a los dominios de `lapatoteca.cl`, `*.vercel.app` y `localhost:3000`, y a Maps JavaScript API + Places API (New). |
 | Tablero de seguimiento | Artifact de claude.ai, privado de la cuenta de la dueña: `https://claude.ai/artifact/WKhMbkU5eDzjTRUvVtHUXm`. Resumen ejecutivo, matriz de roles por páginas y los ítems con su estado. Ver "El tablero de seguimiento". |
 | Resumen para la socia | Documento de claude.ai, privado hasta que la dueña lo comparta: `https://claude.ai/artifact/2oTzmToUhsHoqRt9JdZjDe`. La versión ejecutiva del estado al 30-11-2026, sin jerga: qué hace la app, qué cambió, qué depende de la casa, qué hay que decidir y qué no hace todavía. Se edita con el conector de documentos, no publicando archivos. |
+| Fotos de la app | Google Drive de la casa (cuenta de contacto), carpeta **FOTOS APP LAPATOTECA**. `PAGINA INICIO` tiene las de las tarjetas de la portada (Planes, Hotel, Spa, Paseos, Traslado), subidas el 4-12-2026 y puestas el 16-12 en `public/fotos/portada`; `OTROS` estaba vacía. Se leen con el conector de Google Drive (`download_file_content`). Van al repo en JPG, de 1.200 px y **sin EXIF**: dos venían en HEIC, que la mayoría de los navegadores no muestra, y una foto de iPhone trae dónde se sacó. |
 
 Variables en Vercel (proyecto `lapatoteca`, Production y Preview):
 `NEXT_PUBLIC_ORIGEN_DATOS=supabase`, `NEXT_PUBLIC_SUPABASE_URL`,
