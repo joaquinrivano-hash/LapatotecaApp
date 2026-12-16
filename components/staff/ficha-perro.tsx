@@ -73,6 +73,7 @@ export function FichaPerro({
           perro={perro}
           cliente={cliente}
           hoy={hoy}
+          paraLaCasa
           horario={
             item
               ? `${formatearHora(item.inicioProgramado)} a ${formatearHora(item.finProgramado)}`

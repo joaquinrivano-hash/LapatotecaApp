@@ -5,6 +5,7 @@ import {
   Bone,
   Cake,
   CalendarDays,
+  ClipboardCheck,
   FileImage,
   Phone,
   Pill,
@@ -99,12 +100,20 @@ export function DatosPerro({
   cliente,
   hoy,
   horario,
+  paraLaCasa = false,
 }: {
   perro: Perro;
   cliente?: Cliente;
   hoy: string;
   /** El horario de hoy, cuando la pantalla lo tiene a mano. */
   horario?: string;
+  /**
+   * Si la mira el equipo o Administración. Agrega lo que la casa anotó del
+   * día de prueba, que el dueño no ve: un motivo de rechazo escrito para la
+   * ficha —"se puso brusco con los chicos"— leído sin nadie al lado es duro
+   * y no le deja hacer nada. A él se le dice en Mi cuenta, con el WhatsApp.
+   */
+  paraLaCasa?: boolean;
 }) {
   const faltantes = vacunasFaltantes(perro, hoy);
   const Sexo = perro.sexo === "macho" ? Mars : Venus;
@@ -207,6 +216,19 @@ export function DatosPerro({
           icono={StickyNote}
           titulo="Notas"
           texto={perro.notas}
+          className="bg-secondary/60"
+        />
+      )}
+
+      {paraLaCasa && perro.diaDePrueba.nota && (
+        <Dato
+          icono={ClipboardCheck}
+          titulo={
+            perro.diaDePrueba.estado === "rechazado"
+              ? "Por qué no se aprobó"
+              : "Del día de prueba"
+          }
+          texto={perro.diaDePrueba.nota}
           className="bg-secondary/60"
         />
       )}

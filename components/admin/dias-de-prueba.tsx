@@ -273,7 +273,10 @@ function Fila({ entrada }: { entrada: DiaDePruebaPorEvaluar }) {
   const { perro, cliente, estadia, fecha, diasEsperando, situacion } = entrada;
   const { ocupado, ejecutar } = useAccion();
   const idNota = useId();
+  const idObservacion = useId();
   const [rechazando, setRechazando] = useState(false);
+  // Una sola nota para los dos caminos: lo que se escribió pensando en
+  // aprobar sigue ahí si al final no se aprueba, y pasa a ser el motivo.
   const [motivo, setMotivo] = useState("");
   const [noLlego, setNoLlego] = useState(false);
 
@@ -403,26 +406,41 @@ function Fila({ entrada }: { entrada: DiaDePruebaPorEvaluar }) {
           </div>
         </div>
       ) : (
-        /* Aprobar es un toque: casi todos se aprueban. Rechazar pide el
-           motivo, porque un rechazo sin explicación no le sirve a nadie
-           cuando alguien lo lea después. */
-        <div className="flex gap-2">
-          <Button
-            className="flex-1"
-            disabled={ocupado}
-            onClick={() => resolver("aprobado")}
-          >
-            <Check />
-            Aprobar
-          </Button>
-          <Button
-            variant="outline"
-            disabled={ocupado}
-            onClick={() => setRechazando(true)}
-          >
-            <X />
-            No aprobar
-          </Button>
+        /* Aprobar sigue siendo un toque: casi todos se aprueban, y la nota
+           es opcional. Pero se ofrece a la vista, porque "le costó la
+           primera hora y después jugó bien" es justo lo que el equipo quiere
+           leer cuando el perro vuelva, y detrás de un enlace nadie la
+           escribe. Rechazar sí pide el motivo: un rechazo sin explicación no
+           le sirve a nadie cuando alguien lo lea después. */
+        <div className="space-y-2">
+          <Label htmlFor={idObservacion} className="text-sm font-normal">
+            ¿Algo que anotar de cómo le fue?{" "}
+            <span className="text-muted-foreground">(opcional)</span>
+          </Label>
+          <Input
+            id={idObservacion}
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+            placeholder="Ej: le costó la primera hora, después jugó bien"
+          />
+          <div className="flex gap-2">
+            <Button
+              className="flex-1"
+              disabled={ocupado}
+              onClick={() => resolver("aprobado", motivo)}
+            >
+              <Check />
+              Aprobar
+            </Button>
+            <Button
+              variant="outline"
+              disabled={ocupado}
+              onClick={() => setRechazando(true)}
+            >
+              <X />
+              No aprobar
+            </Button>
+          </div>
         </div>
       )}
 

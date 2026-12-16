@@ -367,7 +367,7 @@ function EditorPerro({ perro, hoy }: { perro: Perro; hoy: string }) {
               agrega el admin, no otra manera de mirar los datos. */}
           <FotoPerro perro={perro} />
           {/* Sin el teléfono: ya está arriba, en los datos del dueño. */}
-          <DatosPerro perro={perro} hoy={hoy} />
+          <DatosPerro perro={perro} hoy={hoy} paraLaCasa />
           <CarnetDeVacunas perro={perro} />
           <HistorialIncidentes perroId={perro.id} hoy={hoy} />
 
