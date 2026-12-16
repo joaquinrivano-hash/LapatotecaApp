@@ -134,7 +134,7 @@ dormir"** en "Llegó un perro sin reserva", y entra como una estadía de
 
 No necesitó migración: el equipo ya podía insertar en `reservas_hotel`, y
 `lo_que_cuida_la_casa` solo frena al dueño. La prueba de aislamiento lo
-verifica.
+verifica. **Publicado el 16-12** (`e41cfb1`), con permiso de la dueña.
 
 ### Planes de jardín
 
@@ -2492,8 +2492,8 @@ el prototipo —datos del seed en el navegador y el selector "Soy cliente /
 Trabajo acá / Administro"—. Lo que la pone en modo prototipo no está en el
 código sino en Vercel: una variable `NEXT_PUBLIC_ORIGEN_DATOS=local` cargada
 **solo en Preview y solo para la rama `prueba/demo`**, que le gana a la
-general de Preview. La rama se puso al día con `main` el 16-12 (`2db13e8`),
-que es cuando pasó a partir con los 10 clientes de prueba de la sección 9.
+general de Preview. La rama se puso al día con `main` el 16-12 (`e41cfb1`);
+ese día pasó a partir con los 10 clientes de prueba de la sección 9.
 **Sin confirmar** que la dueña ya cargó la variable: si el link
 pide correo y contraseña en vez de mostrar el selector, la variable no está o
 falta el Redeploy (Vercel mete las `NEXT_PUBLIC_` al construir).
@@ -2803,8 +2803,13 @@ que antes de subir no estaba.
 
 Las dos preguntas que salieron de estos arreglos las contestó la dueña
 ese mismo día. El perro que llega de noche sin reserva y se queda a
-dormir **paga noche de hotel**: hecho en `pruebas` con "Se queda a
-dormir" (ver "Llegar fuera del horario de atención"), **sin publicar**.
+dormir **paga noche de hotel**: es la opción "Se queda a dormir" (ver
+"Llegar fuera del horario de atención"), **publicada el 16-12** sola, con
+permiso de la dueña, sin las tareas diarias de abajo. `main` y
+`prueba/demo` quedaron en `e41cfb1`. Se verificó desde afuera por el
+estado de Vercel en ese commit y porque el sitio cambió de build en ese
+momento: el texto está en el código de `/staff`, que sin sesión no se
+puede descargar.
 Y la diferencia cuando un perro de hotel se va antes "no debería pasar",
 así que no se devuelve nada y queda como estaba.
 
