@@ -3015,11 +3015,9 @@ historial pero su contenido ya entró; estas tres no:
 **El 16-12, el retiro tarde con la regla del 11-11.** Al revisar las
 ramas apareció que la regla publicada ($1.000 por hora, 15 minutos de
 gracia) no era la última que la dueña había pedido; le pregunté cuál
-valía y eligió la del 11-11. Hecho en `pruebas`, **sin publicar**: falta
-su permiso. Pidió solo la demo, así que `prueba/demo` quedó igual a
-`pruebas` y **va adelante de `main`**: empujar `main` encima se rechaza
-hasta que `main` traiga esto. No toca la base. Tres cosas que tiene que
-saber quien lo publique:
+valía y eligió la del 11-11. **Publicado el 16-12**, con su permiso
+("sí, publica las tres"), junto con las comidas del cuidador. No toca la
+base. Tres cosas que cambiaron al publicarlo:
 
 - **Lo que ya se decidió no cambia**: un retiro tarde cobrado o perdonado
   queda como está. Lo que sigue sin decidir se recalcula con la regla
@@ -3032,19 +3030,20 @@ saber quien lo publique:
   ($5.000); el de Rocco, con plan, sigue perdonado.
 
 **El 16-12, las comidas del cuidador.** La dueña pidió una sección con
-las comidas que hay que dar. Hecho en `pruebas` y subido a la demo, **sin
-publicar**: falta su permiso. No toca la base. Ver "Las comidas del día".
+las comidas que hay que dar. **Publicado el 16-12**, con su permiso. No
+toca la base. Ver "Las comidas del día".
 Cierra E3 de la lista del 11-11. De paso, las tres pestañas de Hoy ("Por
 llegar", "Adentro", "Se fueron") se salían 3 px en un teléfono de 320 de
 ancho y se les achicó el margen.
 
 **El 16-12, marcar si comió.** La dueña pidió poder marcar si cada perro
 comió, y si no, dejarlo pendiente como tarea o anotar la parte que comió.
-Hecho en `pruebas` y subido a la demo, **sin publicar**: falta el permiso
-de la dueña. Esta sí toca la base, y su migración
-`20261216130000_registros_de_comidas` **ya corrió** ese día (verificada
-desde afuera), así que se puede publicar cuando ella diga. Ver "Marcar si
-comió". 1.322 tests y 169 comprobaciones de aislamiento en verde.
+**Publicado el 16-12**, con su permiso y después de que corrió su
+migración `20261216130000_registros_de_comidas` (verificada desde afuera
+antes de subir). Ver "Marcar si comió". 1.322 tests y 169 comprobaciones
+de aislamiento en verde. `main`, `pruebas` y `prueba/demo` quedaron
+iguales. Falta que la dueña lo pruebe con una cuenta real: las pantallas
+del cuidador no se pueden abrir sin sesión.
 
 #### Dónde quedamos (11-11-2026)
 
@@ -3597,12 +3596,11 @@ tema tiene su explicación más arriba en este archivo.
   Publicado el 16-12, con su migración corrida.
 - **El retiro tarde con la regla del 11-11** (16-12): con plan, $500 cada
   media hora entre las 19:00 y las 21:00; pasadas las 21:00, $5.000 para
-  todos; sin gracia (ver "Jardín"). En `pruebas` y en la demo, sin publicar.
+  todos; sin gracia (ver "Jardín"). Publicado el 16-12.
 - **Las comidas del día** (16-12): qué hay que servirle a cada perro que
   está en la casa, comida por comida, desde una tarjeta de Hoy, y marcar
   si comió, si comió una parte o si queda pendiente como tarea (ver "Las
-  comidas del día"). En `pruebas` y en la demo, sin publicar; el marcado
-  necesita su migración.
+  comidas del día"). Publicado el 16-12, con su migración corrida.
 
 ## 6. Comandos
 
