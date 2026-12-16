@@ -2782,10 +2782,11 @@ esperan confirmación:
 **Código que sigue**, sin decisiones de por medio: ~~D4 (nota al
 aprobar), D5 ("¡Te esperamos!" después de la visita), C2 (lo devuelto
 contado como ingreso), C3 (doble toque en "Agendar servicio") y C4 con C6
-(la tabla y el texto de los planes)~~ — hechos el 16-12 en
-`claude/sharp-planck-o62nz6`, **sin publicar**; C4 ya estaba en producción
-desde el 6-11. Después, lo que hay que conversar antes de escribir: tareas del día (E1, con la rama `claude/tareas-del-dia`), la
-pizarra (E4), comidas (E3), ventanas de reportes (E2) y WhatsApp de verdad.
+(la tabla y el texto de los planes)~~ — hechos y publicados el 16-12;
+C4 ya estaba en producción desde el 6-11. Después, lo que hay que
+conversar antes de escribir: la pizarra (E4), comidas (E3), ventanas de
+reportes (E2) y WhatsApp de verdad. Las tareas del día (E1) se publicaron
+el 16-12, ver abajo.
 
 **Lo que no hay que dar por hecho:** el canal de mensajería en producción
 sigue en `simulado`, así que **ningún reporte ni aviso de cobro llega al
@@ -2861,6 +2862,16 @@ en verde. Falta que la casa cargue sus tareas en `/admin/tareas`: la base
 parte vacía, y las sugeridas son solo un punto de partida. Cierra E1 de la lista del
 11-11 en la forma que ella eligió; la pizarra (E4), las comidas (E3) y las
 ventanas de reportes (E2) siguen por conversar.
+
+**El 16-12, los seis arreglos de código sin decisiones de por medio**,
+publicados ese día encima de las tareas diarias, con permiso ("pasa
+todo"): C2 (lo devuelto ya no cuenta como ingreso), C3 (el doble toque en
+"Agendar servicio"), C6 (el texto de los planes), D4 (la nota al aprobar
+el día de prueba, que ahora se lee en la ficha del equipo) y D5 (Mi
+cuenta deja de decir "¡Te esperamos!" después de la visita). C4 ya estaba
+desde el 6-11. No tocaron la base. 1.268 tests en verde; cada uno se
+probó en el navegador, y el doble toque se midió con el código de antes
+(dos servicios) y el de después (uno).
 
 #### Dónde quedamos (11-11-2026)
 
@@ -2942,9 +2953,9 @@ ahí está copiado acá.
    confirmar" y "Plan reservado". `main` y `pruebas` quedaron iguales.
    Falta A6 (la plantilla del correo), que ya se puede hacer.
 2. ~~**El tablero cuenta lo devuelto como ingreso**~~ — arreglado el
-   16-12 (`cuentaComoIngreso`), sin publicar.
+   16-12 (`cuentaComoIngreso`), publicado ese día.
 3. ~~**Tocar "Agendar servicio" dos veces crea dos servicios.**~~ —
-   arreglado el 16-12, sin publicar (ver "El carrito").
+   arreglado y publicado el 16-12 (ver "El carrito").
 4. ~~**La tabla de valores de la tarjeta PLANES de la landing**~~ — ya
    estaba: entró el 6-11 (`6e0e20e`) y el 16-12 se verificó en
    `lapatoteca.cl` (tramos y pase libre).
@@ -2952,7 +2963,7 @@ ahí está copiado acá.
    importa —el precio lo confirma la casa—; el día que un servicio tenga
    precio firme, se cierra como el resto.
 6. ~~**El texto de los planes, más descriptivo y cercano.**~~ — reescrito
-   el 16-12, sin publicar: primero para qué le sirve y cuál elegir, después
+   y publicado el 16-12: primero para qué le sirve y cuál elegir, después
    la regla, y que se activa con el pago. No dice desde cuántos días
    conviene el pase libre, que es la decisión B abierta. Lo pidió la dueña
    el 11-11. Hoy explica la regla ("se paga por adelantado y vale hasta fin
@@ -2976,10 +2987,10 @@ arreglar todavía; cada uno se comprobó con datos, no leyendo):
    día de prueba, desde la fila del veredicto (ver "Y alguien tiene que
    cerrarlo"). Un día de jardín normal al que el perro no llega sigue sin
    pantalla que lo marque.
-4. ~~**Aprobar no deja escribir la nota**~~ — arreglado el 16-12, sin
-   publicar; y la nota ahora se lee en la ficha del equipo.
+4. ~~**Aprobar no deja escribir la nota**~~ — arreglado y publicado el
+   16-12; y la nota ahora se lee en la ficha del equipo.
 5. ~~**El dueño lee "¡Te esperamos!" después de haber venido.**~~ —
-   arreglado el 16-12, sin publicar (`diaDePruebaParaElDueno`).
+   arreglado y publicado el 16-12 (`diaDePruebaParaElDueno`).
 6. **Lo que vio el equipo no llega a quien decide.** El cuidador marca
    llegada y salida y nada más; la tarjeta del veredicto muestra el perro,
    el dueño y las horas, pero no los incidentes ni los reportes del día.
