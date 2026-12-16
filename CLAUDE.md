@@ -1831,10 +1831,8 @@ tarea, día y hora.
   días sigue sin tareas, porque es la que usan los tests del resto de la
   app. Van **sin nada marcado**: qué está hecho depende de la hora en que
   se abra la demo. Un navegador que ya tenía datos no las ve hasta
-  reiniciar en `/admin/datos`. **Se subió a `pruebas` y a `prueba/demo`,
-  no a `main`**: la dueña pidió la demo, no una publicación. Hasta que
-  `main` lo traiga, la demo va un commit adelante, y empujar `main` encima
-  se rechaza; entra solo con la próxima publicación de `pruebas`.
+  reiniciar en `/admin/datos`. Entró a `main` minutos después, con la
+  publicación de las fotos de la portada (`2b1fa02`).
 - **La firma la pone la base** (`firmar_el_registro_de_tarea_diaria`),
   igual que `firmar_la_marca`. Quien administra y cubre un turno firma como
   "Administración", porque no tiene nombre de equipo.
@@ -2881,6 +2879,30 @@ cuenta deja de decir "¡Te esperamos!" después de la visita). C4 ya estaba
 desde el 6-11. No tocaron la base. 1.268 tests en verde; cada uno se
 probó en el navegador, y el doble toque se midió con el código de antes
 (dos servicios) y el de después (uno).
+
+**Ramas con trabajo que no está en `main`** (revisado el 16-12-2026, a
+pedido de la dueña; ese día `main`, `pruebas` y `prueba/demo` quedaron
+iguales, en `2b1fa02`). Las ramas viejas de octubre y `v0.01` tienen otro
+historial pero su contenido ya entró; estas tres no:
+
+- **`prueba/whatsapp-seguro`** (21-10, dos commits): la ruta que manda
+  WhatsApp pide sesión de equipo o Administración, y el webhook verifica
+  la firma de Meta. En `main` ninguna de las dos cosas existe: hoy no
+  importa porque el canal es `simulado` y sin token la ruta responde 503,
+  pero **hay que traerlo antes de conectar WhatsApp de verdad** —sin eso,
+  cualquiera que llegue a la URL manda mensajes a costo de la casa—. La
+  rama es vieja: se rehace sobre `pruebas`, no se fusiona tal cual.
+- **`prueba/horario-dia-suelto`** (11-11, un commit de otra sesión): otra
+  regla del retiro tarde —con plan, $500 cada media hora entre las 19:00
+  y las 21:00 y $5.000 después; el día suelto y el día de prueba, solo el
+  cargo fijo— y una cola "Se quedó más de lo reservado" para el día
+  suelto pagado por menos horas de las que estuvo. Dice que lo pidió la
+  dueña el 11-11. **Choca con lo publicado**: el retiro tarde sigue en
+  $1.000 por hora con 15 minutos de gracia, y el 2-12 ella definió el
+  recargo por LLEGAR de noche. Falta que diga cuál vale; no se fusiona
+  sin preguntarle.
+- **`claude/tareas-del-dia`** (28-10): la versión larga de las tareas,
+  guardada a propósito (ver "Las tareas diarias").
 
 #### Dónde quedamos (11-11-2026)
 
