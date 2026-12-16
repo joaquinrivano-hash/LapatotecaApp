@@ -2404,7 +2404,8 @@ el prototipo —datos del seed en el navegador y el selector "Soy cliente /
 Trabajo acá / Administro"—. Lo que la pone en modo prototipo no está en el
 código sino en Vercel: una variable `NEXT_PUBLIC_ORIGEN_DATOS=local` cargada
 **solo en Preview y solo para la rama `prueba/demo`**, que le gana a la
-general de Preview. La rama se puso al día con `main` el 30-11 (`2e0f145`).
+general de Preview. La rama se puso al día con `main` el 16-12 (`ac20e7d`),
+que es cuando pasó a partir con los 10 clientes de prueba de la sección 9.
 **Sin confirmar** que la dueña ya cargó la variable: si el link
 pide correo y contraseña en vez de mostrar el selector, la variable no está o
 falta el Redeploy (Vercel mete las `NEXT_PUBLIC_` al construir).
@@ -2699,6 +2700,17 @@ se da cuando el hermano tiene un día de **jardín** ese día
 (`indiceDeSegundoPerro` mira las estadías del jardín, en la app y en
 `hay_otro_perro_del_dueno`): dos hermanos que se quedan los dos en el hotel
 no lo reciben.
+
+**El 16-12 se publicó la demo con 10 clientes, sola.** La dueña eligió
+subir a `main` únicamente ese commit (`ac20e7d`, hijo directo de
+`2e0f145`) y no lo que está en `pruebas` desde el 2-12. Así que **los
+arreglos del cobro de arriba siguen sin publicar**: el recargo doble del
+día sin reserva, la llegada que no re-cotizaba, el recargo por llegar de
+noche y el saldo de hotel contra el abono. `main` quedó como ancestro de
+`pruebas`, sin divergencia: el día que haya permiso, pasar `pruebas` a
+`main` es un avance limpio. Se verificó desde afuera que producción
+sirve el código nuevo (el JS de `/ingresar` trae `casosDePrueba`), y
+`prueba/demo` quedó en el mismo commit.
 
 #### Dónde quedamos (11-11-2026)
 
