@@ -1821,11 +1821,20 @@ tarea, día y hora.
   la consulta falla: Hoy es la pantalla con la que se reciben los perros y
   una tarjeta que no cargó no puede taparla. El error se explica al entrar
   a la pestaña.
-- **El seed no trae tareas.** `/admin/tareas` ofrece cargar las sugeridas
-  (`NEGOCIO.tareasDiarias.sugeridas`): compara por nombre, así que se puede
-  tocar dos veces y no pisa una que la casa ya ajustó. Las horas de los
-  reportes son las ventanas del folleto; **las demás las puso una sesión**
-  y hay que ajustarlas a como trabaja la casa.
+- **Producción parte sin tareas.** `/admin/tareas` ofrece cargar las
+  sugeridas (`NEGOCIO.tareasDiarias.sugeridas`): compara por nombre, así
+  que se puede tocar dos veces y no pisa una que la casa ya ajustó. Las
+  horas de los reportes son las ventanas del folleto; **las demás las puso
+  una sesión** y hay que ajustarlas a como trabaja la casa.
+- **La demo parte con las sugeridas ya cargadas** (16-12-2026, lo pidió la
+  dueña). Es el escenario de casos (`seed-casos.ts`); la historia de 60
+  días sigue sin tareas, porque es la que usan los tests del resto de la
+  app. Van **sin nada marcado**: qué está hecho depende de la hora en que
+  se abra la demo. Un navegador que ya tenía datos no las ve hasta
+  reiniciar en `/admin/datos`. **Se subió a `pruebas` y a `prueba/demo`,
+  no a `main`**: la dueña pidió la demo, no una publicación. Hasta que
+  `main` lo traiga, la demo va un commit adelante, y empujar `main` encima
+  se rechaza; entra solo con la próxima publicación de `pruebas`.
 - **La firma la pone la base** (`firmar_el_registro_de_tarea_diaria`),
   igual que `firmar_la_marca`. Quien administra y cubre un turno firma como
   "Administración", porque no tiene nombre de equipo.
@@ -3499,7 +3508,9 @@ selector de ingreso muestra debajo de su nombre.
 | Isidora Tapia | La que ya era clienta: aprobada sin día de prueba |
 
 Hay planilla de turnos de tres días atrás a tres adelante, con un atraso, un
-fichaje sin ubicación, otro lejos de la casa y una tarde sin nadie.
+fichaje sin ubicación, otro lejos de la casa y una tarde sin nadie. Y las
+tareas diarias sugeridas, ya cargadas y sin marcar (ver "Las tareas
+diarias").
 
 `seed-casos.test.ts` verifica que **cada caso aparezca en la cola o la
 pantalla que lo atiende**, y lo regenera para cada día de un mes entero y para

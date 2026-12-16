@@ -83,6 +83,7 @@ import type {
   ReservaHotel,
   ServicioAgendado,
   Suscripcion,
+  TareaDiaria,
   Turno,
   Vacuna,
 } from "@/lib/types";
@@ -1609,6 +1610,34 @@ export function generarSeedDeCasos(hoy: FechaISO = hoyISO()): DatosPatoteca {
     });
   }
 
+  /* ── Las tareas diarias: las sugeridas, ya cargadas ─────────────── */
+
+  // En producción la lista parte vacía y la arma la casa. Acá no: la
+  // pestaña Tareas del cuidador y la tarjeta de Hoy son pantallas a probar,
+  // y con la lista vacía la primera se ve en blanco y la segunda ni
+  // aparece. Son las mismas que carga el botón de /admin/tareas, así que
+  // tocarlo en la demo dice que ya estaban.
+  //
+  // Sin nada marcado: qué está hecho depende de la hora en que se abra, y
+  // un desayuno marcado a las siete de la mañana sería un dato inventado.
+  // Parten hace dos semanas para que la de cada dos semanas ya tenga
+  // historia y el editor pueda decir cuándo toca de nuevo.
+  const tareasDiarias: TareaDiaria[] = NEGOCIO.tareasDiarias.sugeridas.map(
+    (sugerida, i) => ({
+      id: nuevoId("tarea"),
+      titulo: sugerida.titulo,
+      instrucciones:
+        "instrucciones" in sugerida ? sugerida.instrucciones : undefined,
+      diasDeLaSemana: [...sugerida.diasDeLaSemana],
+      horasRecomendadas: [...sugerida.horasRecomendadas],
+      cadaSemanas: sugerida.cadaSemanas,
+      desde: d(-14),
+      activa: true,
+      orden: i + 1,
+      creadaEn: a(-14, "18:00"),
+    }),
+  );
+
   return {
     hoy,
     escenario: "casos",
@@ -1616,7 +1645,7 @@ export function generarSeedDeCasos(hoy: FechaISO = hoyISO()): DatosPatoteca {
     clientes,
     perros,
     turnos,
-    tareasDiarias: [],
+    tareasDiarias,
     registrosDeTareasDiarias: [],
     reservasHotel,
     estadiasJardin,

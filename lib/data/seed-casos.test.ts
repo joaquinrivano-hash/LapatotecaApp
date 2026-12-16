@@ -23,6 +23,10 @@ import {
   inscritosSinDiaDePrueba,
   reciénAprobados,
 } from "@/lib/servicios/evaluacion";
+import {
+  cargarTareasDelDia,
+  cargarTareasSugeridas,
+} from "@/lib/servicios/tareas-diarias";
 import { miTurnoDeHoy, semanaDeTurnos } from "@/lib/servicios/turnos";
 import { idDeStaff } from "@/lib/data/catalogos";
 import { rangoFechas, sumarDias } from "@/lib/utils/fecha";
@@ -75,6 +79,7 @@ describe("el escenario de casos", () => {
       "mensajes",
       "notificaciones",
       "turnos",
+      "tareasDiarias",
     ];
     for (const nombre of colecciones) {
       const lista = datos[nombre] as { id: string }[];
@@ -229,6 +234,31 @@ describe("cada caso aparece donde se atiende", () => {
   });
 });
 
+describe("las tareas diarias parten cargadas", () => {
+  it("son las sugeridas, y el botón de cargarlas no las repite", async () => {
+    const repo = repoDeCasos(HOY);
+
+    expect(datos.tareasDiarias.map((t) => t.titulo)).toEqual(
+      NEGOCIO.tareasDiarias.sugeridas.map((s) => s.titulo),
+    );
+    expect(await cargarTareasSugeridas(repo)).toEqual([]);
+  });
+
+  it("el cuidador abre la pestaña con su lista del día y nada marcado", async () => {
+    const repo = repoDeCasos(HOY);
+    const dia = await cargarTareasDelDia(repo, HOY);
+
+    // Un jueves: lo de todos los días, con las aguas y los reportes tres
+    // veces cada uno. Ni el patio del martes ni las camas del viernes.
+    const titulos = dia.tareas.map((t) => t.tarea.titulo);
+    expect(titulos).toContain("Desayuno");
+    expect(titulos.filter((t) => t === "Recoger cacas y cambiar las aguas")).toHaveLength(3);
+    expect(titulos).not.toContain("Lavar el patio");
+    expect(dia.resumen.hechas).toBe(0);
+    expect(datos.registrosDeTareasDiarias).toEqual([]);
+  });
+});
+
 describe("los casos se sostienen cualquier día que se regenere", () => {
   // Un mes entero —fines de semana, un día 1, un fin de mes— y las fechas
   // que rompieron una versión anterior: febrero corto (un antiparasitario
@@ -254,6 +284,9 @@ describe("los casos se sostienen cualquier día que se regenere", () => {
     expect((await diasPorCobrar(repo)).length).toBe(1);
     expect((await saldosPorEmitir(repo)).length).toBe(1);
     expect((await devolucionesPorTransferir(repo)).length).toBe(1);
+
+    // Ningún día deja al cuidador con la pestaña Tareas en blanco.
+    expect((await cargarTareasDelDia(repo, hoy)).tareas.length).toBeGreaterThan(0);
 
     const tobi = del.perros.find((p) => p.nombre === "Tobi")!;
     expect(
