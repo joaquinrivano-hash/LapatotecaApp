@@ -184,6 +184,41 @@ describe("cargarPanel", () => {
     expect(panel.ingresoTotal).toBe(18_000);
   });
 
+  it("lo devuelto no es ingreso, aunque conserve el monto", async () => {
+    // Un día cancelado a tiempo que el dueño ya había pagado: el cobro queda
+    // reembolsado con sus $18.000, que es lo que la casa le devuelve.
+    montar({
+      pagos: [
+        pago({ id: "a", concepto: "dia_suelto", monto: 16_000, estado: "pagado" }),
+        pago({ id: "b", concepto: "dia_suelto", monto: 18_000, estado: "reembolsado" }),
+        pago({ id: "c", concepto: "abono_hotel", monto: 12_000, estado: "reembolsado" }),
+      ],
+    });
+
+    const panel = await cargarPanel(repo, DIA, DIA);
+    expect(panel.ingresoTotal).toBe(16_000);
+    expect(panel.dias[0].ingreso).toBe(16_000);
+    expect(panel.ingresoPorCupoDisponible).toBe(16_000 / 25);
+    const jardin = panel.ingresoPorLinea.find((l) => l.linea === "jardin")!;
+    const hotel = panel.ingresoPorLinea.find((l) => l.linea === "hotel")!;
+    expect(jardin.monto).toBe(16_000);
+    expect(hotel.monto).toBe(0);
+  });
+
+  it("del día de prueba cancelado tarde cuenta el cargo, no lo que vuelve", async () => {
+    // Pagó $10.000 y canceló con menos de 24 h: el cobro se reparte en
+    // $5.000 pagados (el cargo) y $5.000 reembolsados (lo que vuelve).
+    montar({
+      pagos: [
+        pago({ id: "a", concepto: "dia_de_prueba", monto: 5_000, estado: "pagado" }),
+        pago({ id: "b", concepto: "dia_de_prueba", monto: 5_000, estado: "reembolsado" }),
+      ],
+    });
+
+    const panel = await cargarPanel(repo, DIA, DIA);
+    expect(panel.ingresoTotal).toBe(5_000);
+  });
+
   it("separa la ocupación de fin de semana de la de entre semana", async () => {
     montar({
       estadiasJardin: [

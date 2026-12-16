@@ -9,6 +9,8 @@
  * - **Ingreso por cupo disponible** divide por los 25 cupos, no por los
  *   ocupados. Es el equivalente al RevPAR de un hotel: mide cuánto rinde el
  *   espacio que tienes, no cuánto cobras a quien viene.
+ *
+ * Y una tercera: **lo devuelto no es ingreso**. Ver `cuentaComoIngreso`.
  */
 
 import { NEGOCIO } from "@/lib/config/negocio";
@@ -60,6 +62,24 @@ const LINEA_DE_CONCEPTO: Record<ConceptoPago, LineaIngreso | null> = {
 
 export function lineaDePago(pago: Pago): LineaIngreso | null {
   return LINEA_DE_CONCEPTO[pago.concepto];
+}
+
+/**
+ * Si un cobro suma al ingreso, y en qué línea.
+ *
+ * Un cobro `reembolsado` no suma, tenga el monto que tenga. Los que nacen
+ * así en cero —un recargo perdonado, un día anulado— no cambiaban nada; los
+ * que conservan el monto sí: son la plata que la casa devuelve o ya devolvió
+ * (un día cancelado a tiempo que el dueño alcanzó a pagar). Contarlos
+ * inflaba el ingreso del día, el ingreso por cupo y el reparto por línea.
+ *
+ * El día de prueba cancelado tarde y ya pagado sale bien solo: el cobro se
+ * reparte en uno pagado por el cargo y otro reembolsado por el resto, así
+ * que acá entra el cargo y nada más, que es lo que la casa se quedó.
+ */
+export function cuentaComoIngreso(pago: Pago): LineaIngreso | null {
+  if (pago.estado === "reembolsado") return null;
+  return lineaDePago(pago);
 }
 
 export interface MetricasDia {
@@ -129,7 +149,7 @@ export async function cargarPanel(
   const pagosPorDia = new Map<FechaISO, number>();
 
   for (const pago of pagos) {
-    if (!lineaDePago(pago)) continue;
+    if (!cuentaComoIngreso(pago)) continue;
     const dia = fechaISO(pago.emitidoEn);
     pagosPorDia.set(dia, (pagosPorDia.get(dia) ?? 0) + pago.monto);
   }
@@ -160,7 +180,7 @@ export async function cargarPanel(
 
   const porLinea = new Map<LineaIngreso, number>();
   for (const pago of pagos) {
-    const linea = lineaDePago(pago);
+    const linea = cuentaComoIngreso(pago);
     if (!linea) continue;
     porLinea.set(linea, (porLinea.get(linea) ?? 0) + pago.monto);
   }
