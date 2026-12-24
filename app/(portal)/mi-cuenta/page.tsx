@@ -28,6 +28,8 @@ import {
 import { ContactoCasa } from "@/components/shared/contacto-casa";
 import { YaPuedeReservar } from "@/components/shared/ya-puede-reservar";
 import { ComoPagar } from "@/components/shared/como-pagar";
+import { CobroConDetalle } from "@/components/portal/cobro-con-detalle";
+import { detalleDeCobro } from "@/lib/rules/detalle-cobro";
 import { excedePeso } from "@/lib/rules/admision";
 import { PrecioCLP } from "@/components/shared/precio";
 import { BarraParticipacion } from "@/components/admin/barra-participacion";
@@ -36,7 +38,6 @@ import { useAccion, useConsulta } from "@/lib/hooks/use-consulta";
 import { useCliente } from "@/lib/hooks/use-cliente";
 import { NEGOCIO } from "@/lib/config/negocio";
 import type { DatosBancarios, Pago } from "@/lib/types";
-import { etiquetaConcepto } from "@/lib/rules/cobro-mensual";
 import { calcularDevolucionJardin } from "@/lib/rules/precio-jardin";
 import { nombreDePlan, planEnPie, saldoPlan } from "@/lib/rules/planes";
 import {
@@ -85,11 +86,24 @@ export default function MiCuenta() {
         ]);
       const pagos = await repo.pagos.porCliente(clienteId);
 
+      // Las compras y las cuentas del mes solo se usan para explicar un
+      // cobro. Si no llegan, el cobro se muestra igual, sin su desglose:
+      // Mi cuenta no se puede caer por el detalle de una boleta.
+      const [ordenes, cuentas] = await Promise.all([
+        repo.ordenes.porCliente(clienteId).catch(() => []),
+        repo.cuentasMensuales.porCliente(clienteId).catch(() => []),
+      ]);
+
       return {
         planes,
         reservas,
         estadias,
         servicios,
+        ordenes,
+        cuentas,
+        // Todos, también los anulados: el saldo de un hotel se explica con
+        // su abono, esté como esté.
+        todosLosPagos: pagos,
         // Un cobro reembolsado en cero no se muestra: es la constancia de
         // algo que se anuló, y al dueño le diría "te cobramos $0".
         pagos: pagos
@@ -483,21 +497,26 @@ export default function MiCuenta() {
                 </Card>
               )}
 
+              {/* Cada cobro se abre y muestra de dónde sale: de qué día
+                  o estadía es, las líneas, los descuentos y lo que explica
+                  el número. Un cobro que no se entiende es un WhatsApp
+                  preguntando qué es. */}
               {(datos?.pagos ?? []).map((pago) => (
-                <Card key={pago.id}>
-                  <CardContent className="flex items-center gap-3 p-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold">
-                        {etiquetaConcepto(pago.concepto)}
-                      </p>
-                      <p className="text-muted-foreground truncate text-sm">
-                        {formatearFecha(pago.emitidoEn)}
-                      </p>
-                    </div>
-                    <EstadoDelCobro pago={pago} />
-                    <PrecioCLP monto={pago.monto} />
-                  </CardContent>
-                </Card>
+                <CobroConDetalle
+                  key={pago.id}
+                  pago={pago}
+                  detalle={detalleDeCobro(pago, {
+                    perros,
+                    estadias: datos?.estadias ?? [],
+                    reservas: datos?.reservas ?? [],
+                    servicios: datos?.servicios ?? [],
+                    planes: datos?.planes ?? [],
+                    ordenes: datos?.ordenes ?? [],
+                    cuentas: datos?.cuentas ?? [],
+                    pagos: datos?.todosLosPagos ?? [],
+                  })}
+                  insignia={<EstadoDelCobro pago={pago} />}
+                />
               ))}
 
             </>

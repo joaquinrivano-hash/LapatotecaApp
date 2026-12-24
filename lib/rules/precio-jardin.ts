@@ -267,11 +267,20 @@ export function recotizarJardin(
  * decidía, cobrarlo dos veces.
  */
 export function totalDelDiaSinRecargo(cotizacion: Cotizacion): number {
+  return cotizacionDelDiaSinRecargo(cotizacion).total;
+}
+
+/**
+ * El desglose del día sin la línea del retiro tarde, con sus descuentos
+ * vueltos a aplicar. Es lo que se le muestra al dueño en el cobro del día:
+ * el retiro tarde, si se cobró, es otro cobro y tiene su propio detalle.
+ */
+export function cotizacionDelDiaSinRecargo(cotizacion: Cotizacion): Cotizacion {
   const delDia = cotizacion.lineas.filter(
     (linea) => linea.concepto !== CONCEPTO_FUERA_DE_HORARIO,
   );
-  if (delDia.length === cotizacion.lineas.length) return cotizacion.total;
-  return construirCotizacion(delDia, descuentosDe(cotizacion)).total;
+  if (delDia.length === cotizacion.lineas.length) return cotizacion;
+  return construirCotizacion(delDia, descuentosDe(cotizacion));
 }
 
 /* ── Cancelar un día ───────────────────────────────────────────────── */

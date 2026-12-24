@@ -182,6 +182,11 @@ export function formatearFecha(valor: EntradaFecha): string {
   return fmt(valor, "d 'de' MMMM");
 }
 
+/** "domingo 21 de septiembre", sin el año: para algo que pasó hace poco. */
+export function formatearDiaLargo(valor: EntradaFecha): string {
+  return fmt(valor, "EEEE d 'de' MMMM");
+}
+
 /** "domingo 21 de septiembre de 2026" */
 export function formatearFechaLarga(valor: EntradaFecha): string {
   return fmt(valor, "EEEE d 'de' MMMM 'de' yyyy");

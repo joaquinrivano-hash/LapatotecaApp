@@ -683,6 +683,65 @@ se muestra**: es la constancia de algo que se anuló, y al dueño le diría "te
 cobramos $0". Uno reembolsado **con monto** sí, pero dice "te lo devolvemos",
 porque es plata que la casa le debe y no un cobro suyo.
 
+#### Y el cobro se abre para ver de dónde sale
+
+`lib/rules/detalle-cobro.ts` y `components/portal/cobro-con-detalle.tsx`.
+Lo pidió la dueña el 24-12-2026: "que el cliente pueda ver el detalle de lo
+que se le cobró". La pestaña Cobros mostraba el concepto, la fecha y el
+monto —"Saldo de hotel, $36.000"—, que no explica nada, y un cobro que no
+se entiende es un WhatsApp preguntando qué es.
+
+Cada cobro es ahora una fila que se toca y se abre:
+
+- **El título dice de quién y de qué es**: "Día de jardín de Maia", "Hotel
+  de Simón: abono para reservar", en vez de la etiqueta seca del concepto.
+- **Cuándo fue**, con las horas REALES si las hay: "llegó a las 09:10 y se
+  fue a las 18:05". Es lo que explica por qué un día vale un tramo y no otro.
+- **Cada línea con su monto y cada descuento por separado**, igual que al
+  reservar.
+- **Lo que explica el número**: por qué se cobra un día cancelado tarde,
+  que el abono es la mitad y el resto va al retiro, cuántos días del plan
+  lleva usados, y si está pagado o se le va a devolver.
+
+El detalle no se guarda: se arma juntando el cobro con lo que lo originó
+(`referenciaId`), que es donde quedó el desglose. Es una función pura.
+
+**Lo que se muestra siempre suma lo que se cobró** (`totalMostrado`). El
+desglose guardado puede no calzar con el monto, y en esos casos se dice la
+diferencia en vez de mostrar una suma que no da:
+
+- **El abono y el saldo del hotel** muestran la estadía entera, el total, y
+  después lo que se resta: "Queda para pagar al retiro" o "Abono al
+  reservar". Por eso el último renglón dice "Este cobro" y no "Total".
+- **Un abono cuya estadía terminó siendo otra** —reservó una noche y se
+  quedó dos— ya no es la mitad del desglose guardado, así que se muestra
+  solo como abono; el detalle final está en el cobro del saldo.
+- **Un servicio al que la casa le confirmó otro valor** muestra el de
+  referencia y el "Ajuste al confirmar el valor".
+- **Un retiro tarde cobrado con la regla anterior** ($1.000 por hora) no da
+  lo que daría la de hoy: se muestra el monto y la hora, sin inventarle la
+  cuenta. Con la regla vigente sí va bloque por bloque.
+- **Sin lo que lo originó** —una referencia que no se encuentra— el cobro
+  igual dice qué es y cuánto.
+
+El test lo verifica con **todos los cobros de los dos escenarios de la
+demo**, además de un caso por concepto.
+
+Tres detalles:
+
+- **El día no arrastra el retiro tarde**: son dos cobros, y cada uno
+  explica lo suyo (`cotizacionDelDiaSinRecargo`).
+- **El cargo del día de prueba se reconoce por el monto**: los cobros de
+  un día de prueba comparten concepto y referencia, y el cargo por avisar
+  tarde no tiene uno propio.
+- **Las compras y las cuentas del mes se piden aparte y pueden fallar**:
+  sin ellas el cobro se muestra sin su desglose. Mi cuenta no se cae por el
+  detalle de una boleta.
+
+No tocó la base: el dueño ya podía leer sus estadías, reservas, planes,
+servicios, compras y cuentas. **Lo ve solo el dueño**: `/admin/pagos` no
+muestra todavía este mismo detalle.
+
 ### La hora que pasó y la hora en que se marcó
 
 `lib/rules/marca-de-asistencia.ts`. El cuidador marca de un toque, y a veces
@@ -3107,6 +3166,12 @@ kilómetro. **En `pruebas` y en la demo desde el 24-12; sin publicar en
 producción**: falta su permiso. No toca la base. Quedan dos cosas por
 confirmar con ella: si el traslado tiene un mínimo, y si la ida y vuelta
 es de verdad el doble.
+
+**El 24-12, el detalle de cada cobro.** La dueña pidió que el cliente
+pueda ver el detalle de lo que se le cobró. Hecho en la pestaña Cobros de
+Mi cuenta (ver "Y el cobro se abre para ver de dónde sale"). **En `pruebas`
+y en la demo; sin publicar en producción**: falta su permiso, igual que
+los precios del 21-12. No toca la base. 1.346 tests en verde.
 
 #### Dónde quedamos (11-11-2026)
 
