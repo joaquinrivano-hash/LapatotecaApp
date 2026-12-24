@@ -26,12 +26,26 @@ import type {
   NivelSpa,
 } from "@/lib/types";
 
-export type TamanoSpa = "chico" | "grande";
+/** "6,5", con coma y a lo más un decimal: así se lee un peso o una distancia. */
+const UN_DECIMAL = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 1 });
 
-/** Pequeño bajo 10 kg; desde 10 kg y hasta 25, mediano. */
+export type TamanoSpa = "chico" | "mediano" | "grande";
+
+/**
+ * Los tres tamaños del afiche: bajo 10 kg, de 10 a 20 kg y sobre 20 kg.
+ *
+ * Los 20 kg justos son medianos: el afiche dice "10 - 20 kg" y "> 20 kg".
+ */
 export function tamanoSpa(pesoKg: number): TamanoSpa {
-  return pesoKg < NEGOCIO.spa.pesoChicoBajoKg ? "chico" : "grande";
+  if (pesoKg < NEGOCIO.spa.pesoChicoBajoKg) return "chico";
+  return pesoKg <= NEGOCIO.spa.pesoMedianoHastaKg ? "mediano" : "grande";
 }
+
+export const NOMBRE_TAMANO_SPA: Record<TamanoSpa, string> = {
+  chico: "pequeño",
+  mediano: "mediano",
+  grande: "grande",
+};
 
 export interface EntradaSpa {
   pesoKg: number;
@@ -43,7 +57,7 @@ export interface EntradaSpa {
 /**
  * El baño, con los precios del afiche.
  *
- * **No lleva descuento de cliente.** Los cuatro valores del afiche son los
+ * **No lleva descuento de cliente.** Los seis valores del afiche son los
  * finales: antes el 20% existía solo en el premium porque el express era un
  * precio de entrada, y ese par dejó de existir. Sigue el descuento por
  * segundo perro, que es de la casa y no del afiche.
@@ -55,7 +69,7 @@ export function cotizarSpa(entrada: EntradaSpa): Cotizacion {
     [
       {
         concepto: `Baño ${NOMBRE_PELO[entrada.nivel]}`,
-        detalle: `Perro ${tamano === "chico" ? "pequeño" : "mediano"} (${entrada.pesoKg} kg)`,
+        detalle: `Perro ${NOMBRE_TAMANO_SPA[tamano]} (${UN_DECIMAL.format(entrada.pesoKg)} kg)`,
         monto: PRECIOS.spa[entrada.nivel][tamano],
       },
     ],
@@ -148,42 +162,47 @@ export function esHorarioPunta(instante: InstanteISO): boolean {
 export interface EntradaTraslado {
   km: number;
   fechaHora: InstanteISO;
-  /** Ida y vuelta: el mismo tramo dos veces. */
+  /** Ida y vuelta: la misma distancia dos veces. */
   conRegreso?: boolean;
 }
 
 /**
- * Traslado: matriz de tramo de distancia por horario, tal como el folleto.
- * No hay precio por kilómetro; hay tramos con precio fijo.
+ * Traslado: se cobra por kilómetro, con una tarifa en horario normal y otra
+ * en punta, tal como el afiche. No hay tramos ni tope de distancia.
  *
- * Ida y vuelta son DOS viajes del mismo tramo, así que son dos veces el
- * precio. El horario se mira una sola vez, el de la hora agendada: la vuelta
- * podría caer en otra banda, pero de esa hora no sabemos nada todavía y
- * adivinarla sería cobrar por un supuesto.
+ * El afiche dice "por distancia recorrida según Waze": los kilómetros de
+ * verdad se saben el día del viaje, así que esto es la estimación con la
+ * distancia que la app midió o que el dueño escribió. El valor final lo
+ * confirma la casa, como en todos los servicios.
+ *
+ * Ida y vuelta son DOS viajes de la misma distancia, así que son dos veces
+ * el precio. El horario se mira una sola vez, el de la hora agendada: la
+ * vuelta podría caer en otra banda, pero de esa hora no sabemos nada todavía
+ * y adivinarla sería cobrar por un supuesto.
+ *
+ * El afiche no define un mínimo, así que la app tampoco cobra uno: un viaje
+ * de un kilómetro vale un kilómetro.
  */
 export function cotizarTraslado(entrada: EntradaTraslado): Cotizacion {
   const enPunta = esHorarioPunta(entrada.fechaHora);
-  const tramos = PRECIOS.traslado.tramos;
-  const tramo = tramos.find((t) => entrada.km <= t.hastaKm) ?? tramos.at(-1)!;
-  const porViaje = enPunta ? tramo.punta : tramo.normal;
+  const porKm = enPunta
+    ? PRECIOS.traslado.porKm.punta
+    : PRECIOS.traslado.porKm.normal;
+  const km = Math.max(0, entrada.km);
   const viajes = entrada.conRegreso ? 2 : 1;
 
-  const indice = tramos.indexOf(tramo);
-  const desdeKm = indice === 0 ? 0 : tramos[indice - 1].hastaKm;
-  const horario = enPunta ? "horario punta" : "horario normal";
+  const distancia = `${UN_DECIMAL.format(km)} km`;
+  const tarifa = `${formatearCLP(porKm)} por km en horario ${enPunta ? "punta" : "normal"}`;
 
   return construirCotizacion([
     {
       concepto: entrada.conRegreso ? "Traslado ida y vuelta" : "Traslado",
       detalle: entrada.conRegreso
-        ? `${desdeKm} a ${tramo.hastaKm} km · ${horario} · 2 viajes`
-        : `${desdeKm} a ${tramo.hastaKm} km · ${horario}`,
-      monto: porViaje * viajes,
+        ? `${distancia} · ${tarifa} · 2 viajes`
+        : `${distancia} · ${tarifa}`,
+      // Montos enteros: 4,27 km a $1.500 no puede dejar un cobro con
+      // decimales.
+      monto: Math.round(km * porKm) * viajes,
     },
   ]);
-}
-
-/** Hasta dónde llega la tarifa con tramo definido. */
-export function kmMaximoConTarifa(): number {
-  return PRECIOS.traslado.tramos.at(-1)!.hastaKm;
 }

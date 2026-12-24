@@ -192,11 +192,13 @@ export const NEGOCIO = {
   },
 
   spa: {
-    /** Perro pequeño: bajo este peso. Desde acá y hasta el máximo, mediano. */
+    /** Perro pequeño: bajo este peso. */
     pesoChicoBajoKg: 10,
-    pesoMaximoKg: 25,
-    /** El descuento a clientes solo aplica al baño premium. */
-    descuentoSoloEnPremium: true,
+    /**
+     * Mediano: desde el corte de arriba y hasta este peso, inclusive. Por
+     * encima es grande, sin tope: el afiche dice "> 20 kg".
+     */
+    pesoMedianoHastaKg: 20,
   },
 
   traslado: {

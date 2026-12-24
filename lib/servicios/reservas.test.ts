@@ -484,7 +484,7 @@ describe("el plan queda por confirmar hasta que se paga", () => {
 });
 
 describe("servicios spot", () => {
-  it("el baño express no lleva descuento aunque el cliente sea activo", async () => {
+  it("el baño no lleva descuento aunque el cliente sea activo", async () => {
     montar({ estadiasJardin: [] });
     const c = await cotizarServicio(repo, {
       perroId: "perro-001",
@@ -495,7 +495,7 @@ describe("servicios spot", () => {
     expect(c.total).toBe(25_000);
   });
 
-  it("el traslado usa la matriz de tramo y horario", async () => {
+  it("el traslado se cobra por kilómetro, según el horario", async () => {
     const normal = await cotizarServicio(repo, {
       perroId: "perro-001",
       fechaHora: en("13:00"),
@@ -509,7 +509,7 @@ describe("servicios spot", () => {
       km: 8,
     });
     expect(normal.total).toBe(12_000);
-    expect(punta.total).toBe(15_000);
+    expect(punta.total).toBe(16_000);
   });
 });
 

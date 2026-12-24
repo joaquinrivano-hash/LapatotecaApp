@@ -223,18 +223,38 @@ como la reserva de hotel con su abono.
 
 ### Servicios spot
 
-- **Baño** (pequeño bajo 10 kg, mediano de 10 a 25 kg):
-  - Express: $13.000 / $18.000
-  - Premium: $25.000 / $30.000
-  - **-20% para clientes activos, SOLO en el premium.** El express ya está al
-    precio de entrada.
-- **Paseos sueltos**: $5.000 media hora, $10.000 la hora. **-20% para clientes**.
-- **Traslados**: es una **matriz**, no un precio por kilómetro.
-  - 0 a 5 km: $8.000 normal, $10.000 en punta
-  - 5 a 10 km: $12.000 normal, $15.000 en punta
-  - Punta: 7:00–9:00 y 17:00–20:00
-  - Más allá de 10 km el folleto no define tarifa: la app cobra el último
-    tramo para no quedarse sin precio.
+Los precios son los de los afiches "Spa" y "Traslados" que mandó la dueña
+el 21-12-2026. Los montos viven en `PRECIOS.spa` y `PRECIOS.traslado`, los
+cortes de peso en `NEGOCIO.spa`, y la regla en `lib/rules/servicios.ts`.
+
+- **Baño**: lo deciden el **peso** y el **largo del pelo**. No hay express
+  ni premium.
+
+  | | Pelo corto | Pelo largo |
+  |---|---|---|
+  | Menos de 10 kg | $18.000 | $25.000 |
+  | 10 a 20 kg | $25.000 | $30.000 |
+  | Más de 20 kg | $30.000 | $35.000 |
+
+  Los 20 kg justos son medianos. El tramo de más de 20 kg existe aunque la
+  admisión llegue a 20: lo usa el perro que Administración habilitó por
+  peso. **Sin descuento de cliente**: los seis valores son los finales.
+  Sigue el de segundo perro, que es de la casa.
+- **Paseos sueltos**: $2.000 de 15 min y $4.000 de 30 min, y cada tres
+  entra la promo ($5.000 y $10.000). Sin descuento de cliente.
+- **Traslados**: **por kilómetro**. $1.500 en horario normal y $2.000 en
+  punta (7:00–9:00 y 17:00–20:00). Hasta el 21-12 era una matriz de tramos
+  (0 a 5 km y 5 a 10 km) con precio fijo.
+  - El afiche dice "por distancia recorrida según Waze": la app cotiza con
+    los kilómetros que midió o que escribió el dueño, y el valor lo
+    confirma la casa, como en todos los servicios.
+  - **Sin mínimo y sin tope**: el afiche no los define. Un viaje de un
+    kilómetro vale $1.500.
+  - Ida y vuelta son dos viajes de la misma distancia.
+  - El monto se redondea al peso: 4,27 km no dejan un cobro con decimales.
+
+No tocó la base: la cotización de los servicios no se compara en SQL. Un
+servicio que ya estaba pedido conserva la cotización que vio el dueño.
 
 **Cliente activo** = tiene un plan vigente con saldo, o registró una estadía en
 los últimos 30 días.
@@ -3079,6 +3099,14 @@ afuera: la portada dice "Retiro tarde: con plan" y el JS trae
 `recargoPlanPorBloque` y ya no `horaFueraDeHorario`. `main` quedó un paso
 atrás de `pruebas` a propósito: lo que le falta es el selector de la demo,
 que en producción no se ve, y entra con la próxima publicación.
+
+**El 21-12, los precios de los afiches de Spa y Traslados.** La dueña
+mandó los dos afiches y pidió poner los precios al día: el baño pasó a
+tres tamaños (ver "Servicios spot") y el traslado a un precio por
+kilómetro. **En `pruebas` y en la demo desde el 24-12; sin publicar en
+producción**: falta su permiso. No toca la base. Quedan dos cosas por
+confirmar con ella: si el traslado tiene un mínimo, y si la ida y vuelta
+es de verdad el doble.
 
 #### Dónde quedamos (11-11-2026)
 

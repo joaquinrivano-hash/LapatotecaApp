@@ -108,24 +108,29 @@ export const PRECIOS = {
    * El precio depende del LARGO DEL PELO y del tamaño, no de un nivel de
    * servicio: antes había express y premium, y eso no existe en el afiche.
    * Bañar a un peludo toma más tiempo y más secado, que es lo que se cobra.
+   *
+   * Desde el afiche de diciembre de 2026 los tamaños son TRES —antes eran
+   * dos, y el corte de arriba era 25 kg—. Los cortes de peso viven en
+   * `NEGOCIO.spa`.
    */
   spa: {
-    peloCorto: { chico: 18_000, grande: 25_000 },
-    peloLargo: { chico: 24_000, grande: 30_000 },
+    peloCorto: { chico: 18_000, mediano: 25_000, grande: 30_000 },
+    peloLargo: { chico: 25_000, mediano: 30_000, grande: 35_000 },
   },
 
   paseo: PASEO,
   paseoPack3: PASEO_PACK_3,
 
   /**
-   * Traslados: matriz de tramo de distancia por horario. El último tramo tiene
-   * `hastaKm: null` y cubre todo lo que venga más lejos.
+   * Traslados, del afiche "Traslados" de diciembre de 2026: se cobra POR
+   * KILÓMETRO recorrido, con una tarifa en horario normal y otra en punta.
+   *
+   * Antes era una matriz de tramos (0 a 5 km, 5 a 10 km) con precio fijo.
+   * La distancia es la que marca Waze el día del viaje, así que lo que
+   * cotiza la app es referencial: el valor lo confirma la casa.
    */
   traslado: {
-    tramos: [
-      { hastaKm: 5, normal: 8_000, punta: 10_000 },
-      { hastaKm: 10, normal: 12_000, punta: 15_000 },
-    ],
+    porKm: { normal: 1_500, punta: 2_000 },
   },
 } as const;
 

@@ -1123,7 +1123,7 @@ function ServicioSpot({ perro }: { perro: Perro }) {
               )}
             </div>
 
-            {/* Los km son el dato que decide el tramo, así que se muestran
+            {/* Los km son el dato que decide el precio, así que se muestran
                 siempre: medidos quedan de solo lectura con su explicación, y
                 sin medir se escriben, que es como funcionaba antes. */}
             <div className="space-y-1.5">

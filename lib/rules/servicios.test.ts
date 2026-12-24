@@ -18,21 +18,41 @@ describe("tamanoSpa", () => {
     expect(tamanoSpa(9.9)).toBe("chico");
   });
 
-  it("desde 10 kg es mediano", () => {
-    expect(tamanoSpa(10)).toBe("grande");
-    expect(tamanoSpa(18)).toBe("grande");
+  it("de 10 a 20 kg es mediano, con los 20 justos adentro", () => {
+    expect(tamanoSpa(10)).toBe("mediano");
+    expect(tamanoSpa(18)).toBe("mediano");
+    expect(tamanoSpa(20)).toBe("mediano");
+  });
+
+  it("sobre 20 kg es grande, sin tope", () => {
+    expect(tamanoSpa(20.1)).toBe("grande");
+    expect(tamanoSpa(38)).toBe("grande");
   });
 });
 
 describe("cotizarSpa", () => {
-  it("cobra express según el tamaño", () => {
+  // Los seis valores del afiche "Spa" de diciembre de 2026, escritos uno
+  // por uno: si alguien toca un precio, este test dice cuál.
+  it("el pelo corto, en los tres tamaños del afiche", () => {
     expect(cotizarSpa({ pesoKg: 8, nivel: "peloCorto" }).total).toBe(18_000);
     expect(cotizarSpa({ pesoKg: 15, nivel: "peloCorto" }).total).toBe(25_000);
+    expect(cotizarSpa({ pesoKg: 24, nivel: "peloCorto" }).total).toBe(30_000);
   });
 
-  it("el pelo largo cuesta más, en los dos tamaños", () => {
-    expect(cotizarSpa({ pesoKg: 8, nivel: "peloLargo" }).total).toBe(24_000);
+  it("el pelo largo cuesta más, en los tres tamaños", () => {
+    expect(cotizarSpa({ pesoKg: 8, nivel: "peloLargo" }).total).toBe(25_000);
     expect(cotizarSpa({ pesoKg: 15, nivel: "peloLargo" }).total).toBe(30_000);
+    expect(cotizarSpa({ pesoKg: 24, nivel: "peloLargo" }).total).toBe(35_000);
+  });
+
+  it("el desglose dice el tamaño que se cobró", () => {
+    expect(cotizarSpa({ pesoKg: 24, nivel: "peloCorto" }).lineas[0].detalle).toBe(
+      "Perro grande (24 kg)",
+    );
+    // Con coma: "6.5 kg" es como lo escribe un programa, no una persona.
+    expect(cotizarSpa({ pesoKg: 6.5, nivel: "peloCorto" }).lineas[0].detalle).toBe(
+      "Perro pequeño (6,5 kg)",
+    );
   });
 
   it("los valores del afiche son finales: no hay descuento de cliente", () => {
@@ -110,35 +130,46 @@ describe("esHorarioPunta", () => {
 });
 
 describe("cotizarTraslado", () => {
-  it("cobra el tramo de 0 a 5 km", () => {
-    expect(cotizarTraslado({ km: 3, fechaHora: en("13:00") }).total).toBe(8_000);
-    expect(cotizarTraslado({ km: 5, fechaHora: en("13:00") }).total).toBe(8_000);
-  });
-
-  it("cobra el tramo de 5 a 10 km", () => {
-    expect(cotizarTraslado({ km: 5.2, fechaHora: en("13:00") }).total).toBe(
-      12_000,
-    );
+  // El afiche "Traslados" de diciembre de 2026: $1.500 por km en horario
+  // normal y $2.000 en punta.
+  it("cobra por kilómetro en horario normal", () => {
+    expect(cotizarTraslado({ km: 3, fechaHora: en("13:00") }).total).toBe(4_500);
     expect(cotizarTraslado({ km: 10, fechaHora: en("13:00") }).total).toBe(
-      12_000,
-    );
-  });
-
-  it("el horario punta tiene su propia tarifa, no un recargo", () => {
-    expect(cotizarTraslado({ km: 3, fechaHora: en("08:00") }).total).toBe(
-      10_000,
-    );
-    expect(cotizarTraslado({ km: 8, fechaHora: en("18:30") }).total).toBe(
       15_000,
     );
   });
 
-  it("más lejos del último tramo se cobra ese tramo", () => {
-    // El folleto solo llega a 10 km: más allá se cotiza aparte, pero la app
-    // no puede quedarse sin precio.
-    expect(cotizarTraslado({ km: 20, fechaHora: en("13:00") }).total).toBe(
-      12_000,
+  it("el horario punta tiene su propia tarifa por kilómetro", () => {
+    expect(cotizarTraslado({ km: 3, fechaHora: en("08:00") }).total).toBe(6_000);
+    expect(cotizarTraslado({ km: 8, fechaHora: en("18:30") }).total).toBe(
+      16_000,
     );
+  });
+
+  it("no hay tramos ni tope: más lejos se cobra más", () => {
+    expect(cotizarTraslado({ km: 20, fechaHora: en("13:00") }).total).toBe(
+      30_000,
+    );
+  });
+
+  it("los kilómetros con decimales no dejan un cobro con decimales", () => {
+    expect(cotizarTraslado({ km: 4.2, fechaHora: en("13:00") }).total).toBe(
+      6_300,
+    );
+    const raro = cotizarTraslado({ km: 4.27, fechaHora: en("13:00") }).total;
+    expect(Number.isInteger(raro)).toBe(true);
+    expect(raro).toBe(6_405);
+  });
+
+  it("el desglose dice la distancia y la tarifa que se usó", () => {
+    expect(
+      cotizarTraslado({ km: 4.2, fechaHora: en("18:30") }).lineas[0].detalle,
+    ).toBe("4,2 km · $2.000 por km en horario punta");
+  });
+
+  it("sin kilómetros no cobra nada, ni negativo", () => {
+    expect(cotizarTraslado({ km: 0, fechaHora: en("13:00") }).total).toBe(0);
+    expect(cotizarTraslado({ km: -3, fechaHora: en("13:00") }).total).toBe(0);
   });
 
   it("el desglose siempre suma el total", () => {
@@ -147,7 +178,7 @@ describe("cotizarTraslado", () => {
   });
 
 
-  it("ida y vuelta son dos viajes del mismo tramo", () => {
+  it("ida y vuelta son dos viajes de la misma distancia", () => {
     const ida = cotizarTraslado({ km: 3, fechaHora: "2026-09-28T14:00:00.000Z" });
     const vuelta = cotizarTraslado({
       km: 3,

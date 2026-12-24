@@ -47,13 +47,29 @@ export const PRECIOS_DEL_AFICHE = {
     ],
     nota: `La hora adicional corre recién pasadas ${NEGOCIO.hotel.horasToleranciaCheckout} horas de tolerancia al retirar. Se reserva con ${Math.round(NEGOCIO.hotel.fraccionAbono * 100)}% de abono, y si cancelas con ${NEGOCIO.hotel.horasParaDevolucion} horas o más de aviso te lo devolvemos completo.`,
   },
+  // Una fila por tamaño y una columna por pelo, que es como lo dibuja el
+  // afiche. Al revés —el pelo en las filas— los tres tamaños no caben en
+  // las dos columnas de precio que tiene la tabla.
   spa: {
-    columnas: ["Pequeño", "Mediano"],
+    columnas: ["Pelo corto", "Pelo largo"],
     filas: [
-      ["Pelo corto", PRECIOS.spa.peloCorto.chico, PRECIOS.spa.peloCorto.grande],
-      ["Pelo largo", PRECIOS.spa.peloLargo.chico, PRECIOS.spa.peloLargo.grande],
+      [
+        `Menos de ${NEGOCIO.spa.pesoChicoBajoKg} kg`,
+        PRECIOS.spa.peloCorto.chico,
+        PRECIOS.spa.peloLargo.chico,
+      ],
+      [
+        `${NEGOCIO.spa.pesoChicoBajoKg} a ${NEGOCIO.spa.pesoMedianoHastaKg} kg`,
+        PRECIOS.spa.peloCorto.mediano,
+        PRECIOS.spa.peloLargo.mediano,
+      ],
+      [
+        `Más de ${NEGOCIO.spa.pesoMedianoHastaKg} kg`,
+        PRECIOS.spa.peloCorto.grande,
+        PRECIOS.spa.peloLargo.grande,
+      ],
     ],
-    nota: `Pequeño bajo ${NEGOCIO.spa.pesoChicoBajoKg} kg; mediano de ${NEGOCIO.spa.pesoChicoBajoKg} a ${NEGOCIO.spa.pesoMaximoKg} kg.`,
+    nota: "El baño incluye prelavado, shampoo hipoalergénico, acondicionador, secado completo, cepillado, limpieza de ojos y oídos, corte de uñas, hidratación de almohadillas y perfume suave.",
   },
   paseo: {
     filas: [
@@ -68,17 +84,16 @@ export const PRECIOS_DEL_AFICHE = {
   },
   traslado: {
     columnas: ["Normal", "Punta"],
-    filas: PRECIOS.traslado.tramos.map(
-      (t, i) =>
-        [
-          `${i === 0 ? 0 : PRECIOS.traslado.tramos[i - 1].hastaKm} a ${t.hastaKm} km`,
-          t.normal,
-          t.punta,
-        ] as const,
-    ),
+    filas: [
+      [
+        "Por kilómetro",
+        PRECIOS.traslado.porKm.normal,
+        PRECIOS.traslado.porKm.punta,
+      ],
+    ],
     nota: `Punta: ${NEGOCIO.traslado.horariosPunta
       .map((h) => `${h.desde} a ${h.hasta}`)
-      .join(" y ")}.`,
+      .join(" y ")}. La tarifa se calcula por la distancia recorrida según Waze.`,
   },
 } satisfies Record<"hotel" | "spa" | "paseo" | "traslado", AficheDePrecios>;
 

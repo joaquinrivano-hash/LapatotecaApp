@@ -124,7 +124,7 @@ const SERVICIOS: Servicio[] = [
     encuadre: "object-top",
     alt: "Perro recién bañado con un pañuelo de huellas, sentado sobre una manta rosada",
     bajada: "Te lo entregamos limpiecito.",
-    // El afiche es una matriz de pelo por tamaño, así que la tarjeta
+    // El afiche es una matriz de tamaño por pelo, así que la tarjeta
     // también: con "precios desde" el dueño no sabe cuál es el suyo. Las
     // filas salen de `PRECIOS_DEL_AFICHE`, que es la misma tabla que ve
     // quien está agendando en el portal.
