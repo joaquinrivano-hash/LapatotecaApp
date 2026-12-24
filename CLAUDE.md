@@ -3186,19 +3186,28 @@ que en producción no se ve, y entra con la próxima publicación.
 **El 21-12, los precios de los afiches de Spa y Traslados.** La dueña
 mandó los dos afiches y pidió poner los precios al día: el baño pasó a
 tres tamaños (ver "Servicios spot") y el traslado a un precio por
-kilómetro. **En `pruebas` y en la demo desde el 24-12; sin publicar en
-producción**: falta su permiso. No toca la base. Quedan dos cosas por
-confirmar con ella: si el traslado tiene un mínimo, y si la ida y vuelta
-es de verdad el doble.
+kilómetro. **Publicado el 24-12**, con su permiso ("Publica"). No toca la
+base. Quedan dos cosas por confirmar con ella: si el traslado tiene un
+mínimo, y si la ida y vuelta es de verdad el doble.
 
 **El 24-12, el detalle de cada cobro.** La dueña pidió que el cliente
 pueda ver el detalle de lo que se le cobró. Hecho en la pestaña Cobros de
-Mi cuenta (ver "Y el cobro se abre para ver de dónde sale"). **En `pruebas`
-y en la demo; sin publicar en producción**: falta su permiso, igual que
-los precios del 21-12. No toca la base. Ese mismo día se sumó el detalle
-para Administración, en Pagos y en la ficha del cliente. 1.360 tests en
-verde. De paso, el botón "Emitir cuentas de…" de Pagos se salía 53 px en
-un teléfono de 320 de ancho y ahora se parte en dos líneas.
+Mi cuenta (ver "Y el cobro se abre para ver de dónde sale"). No toca la
+base. Ese mismo día se sumó el detalle para Administración, en Pagos y en
+la ficha del cliente. 1.360 tests en verde. De paso, el botón "Emitir
+cuentas de…" de Pagos se salía 53 px en un teléfono de 320 de ancho y
+ahora se parte en dos líneas.
+
+**El 24-12 se publicó todo eso**, con permiso de la dueña ("Publica"): los
+precios de los afiches y el detalle de los cobros para el dueño y para
+Administración, en un solo push. `main`, `pruebas` y `prueba/demo`
+quedaron en `8da4569`, salvo los commits que son solo de este archivo; con
+eso entró también el "cliente nuevo" del selector, que en producción no se
+ve. Los precios se verificaron desde afuera: la portada de `lapatoteca.cl`
+dice "Por kilómetro", "Menos de 10 kg" y "según Waze", y ya no "0 a 5 km".
+**El detalle de los cobros no se pudo verificar desde afuera**: vive en Mi
+cuenta y en `/admin`, que sin sesión no se descargan; lo comprobado es que
+Vercel publicó ese commit. Falta que la dueña lo abra con una cuenta real.
 
 #### Dónde quedamos (11-11-2026)
 
