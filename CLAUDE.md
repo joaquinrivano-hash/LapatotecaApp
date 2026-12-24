@@ -739,8 +739,32 @@ Tres detalles:
   detalle de una boleta.
 
 No tocó la base: el dueño ya podía leer sus estadías, reservas, planes,
-servicios, compras y cuentas. **Lo ve solo el dueño**: `/admin/pagos` no
-muestra todavía este mismo detalle.
+servicios, compras y cuentas.
+
+**Administración ve el mismo detalle** (24-12, lo pidió la dueña horas
+después), en dos lugares que contestan preguntas distintas:
+
+- **`/admin/pagos`**: cada cobro pendiente de un cliente se abre antes de
+  marcarlo "Cobrado". Lo que explica los cobros se pide recién al abrir la
+  tarjeta del cliente, no para las treinta cerradas; mientras llega, la
+  fila muestra el concepto y el monto, y marcar no espera al desglose.
+- **La ficha del cliente** (`components/admin/cobros-de-cliente.tsx`):
+  "Sus cobros", toda su historia del más nuevo al más viejo, con seis a la
+  vista. Es lo que se mira cuando alguien escribe preguntando por un monto.
+  **Van también los que quedaron en cero** —al dueño no se le muestran—:
+  para la casa son la constancia de que se decidió no cobrar. Salen como
+  "Perdonado" (un recargo) o "Anulado", y no se les arma un desglose con un
+  ajuste que los lleve a cero: se dice qué eran y que no se cobraron.
+
+El desglose es UN componente (`components/shared/desglose-de-cobro.tsx`)
+para las dos caras; lo que cambia es la voz de las notas.
+`detalleDeCobro` recibe para quién escribe: al dueño le dice "lo
+cancelaste" y a la casa "lo canceló", y a la casa le agrega por dónde
+entró la plata. Un test recorre todos los cobros de la demo y falla si a
+Administración se le habla de tú.
+
+Las situaciones que ve la casa (`situacionDeCobro`): por cobrar, vencido,
+pagado, por devolver, devuelto, perdonado y anulado.
 
 ### La hora que pasó y la hora en que se marcó
 
@@ -3171,7 +3195,10 @@ es de verdad el doble.
 pueda ver el detalle de lo que se le cobró. Hecho en la pestaña Cobros de
 Mi cuenta (ver "Y el cobro se abre para ver de dónde sale"). **En `pruebas`
 y en la demo; sin publicar en producción**: falta su permiso, igual que
-los precios del 21-12. No toca la base. 1.346 tests en verde.
+los precios del 21-12. No toca la base. Ese mismo día se sumó el detalle
+para Administración, en Pagos y en la ficha del cliente. 1.360 tests en
+verde. De paso, el botón "Emitir cuentas de…" de Pagos se salía 53 px en
+un teléfono de 320 de ancho y ahora se parte en dos líneas.
 
 #### Dónde quedamos (11-11-2026)
 

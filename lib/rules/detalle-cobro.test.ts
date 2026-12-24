@@ -410,6 +410,88 @@ describe("detalleDeCobro", () => {
     );
   });
 
+  it("a Administración le cuenta lo mismo en tercera persona", () => {
+    const cancelado = { ...VACIO, estadias: [estadia({ estado: "cancelada" })] };
+    const tarde = pago({ referenciaId: "est-1", monto: 18_000 });
+    expect(detalleDeCobro(tarde, cancelado, "casa").notas[0]).toBe(
+      "Lo canceló con menos de 24 horas de aviso, así que el día se cobra igual.",
+    );
+
+    const pagado = pago({
+      referenciaId: "est-1",
+      monto: 18_000,
+      estado: "pagado",
+      pagadoEn: en("20:00"),
+      metodo: "transferencia",
+    });
+    expect(detalleDeCobro(pagado, cancelado, "casa").notas.at(-1)).toBe(
+      "Pagado el 15 de diciembre por transferencia.",
+    );
+
+    const porDevolver = pago({
+      referenciaId: "est-1",
+      monto: 18_000,
+      estado: "reembolsado",
+    });
+    expect(detalleDeCobro(porDevolver, cancelado, "casa").notas).toEqual([
+      "Lo canceló a tiempo, así que este día no se cobra.",
+      "Está pagado y hay que devolverlo: aparece en Por devolver.",
+    ]);
+  });
+
+  it("un recargo perdonado dice que se perdonó, sin inventarle una cuenta", () => {
+    const d = detalleDeCobro(
+      pago({
+        concepto: "recargo_jardin",
+        referenciaId: "est-1",
+        monto: 0,
+        estado: "reembolsado",
+      }),
+      {
+        ...VACIO,
+        estadias: [
+          estadia({ origen: "plan", inicioReal: en("09:00"), finReal: en("20:10") }),
+        ],
+      },
+      "casa",
+    );
+    expect(d.titulo).toBe("Retiro tarde de Maia");
+    expect(d.cuando).toContain("lo retiraron a las 20:10");
+    expect(d.lineas).toEqual([
+      {
+        concepto: "Recargo perdonado",
+        detalle: "Queda en cero como constancia",
+        monto: 0,
+      },
+    ]);
+    expect(d.notas).toEqual(["Se decidió no cobrarlo."]);
+  });
+
+  it("un cobro anulado no muestra un ajuste que lo lleve a cero", () => {
+    const d = detalleDeCobro(
+      pago({ referenciaId: "est-1", monto: 0, estado: "reembolsado" }),
+      {
+        ...VACIO,
+        estadias: [
+          estadia({
+            estado: "cancelada",
+            cotizacion: {
+              lineas: [{ concepto: "Jardín", monto: 18_000 }],
+              subtotal: 18_000,
+              descuentos: [],
+              total: 18_000,
+            },
+          }),
+        ],
+      },
+      "casa",
+    );
+    expect(d.lineas[0].concepto).toBe("Cobro anulado");
+    expect(d.ajustes).toEqual([]);
+    expect(d.subtotal).toBeUndefined();
+    expect(totalMostrado(d)).toBe(0);
+  });
+
   it("sin lo que lo originó, igual dice qué es y cuánto", () => {
     const d = detalleDeCobro(
       pago({ concepto: "saldo_hotel", referenciaId: "no-existe", monto: 9_000 }),
@@ -447,6 +529,25 @@ describe.each([
       .filter(({ p, d }) => totalMostrado(d) !== p.monto)
       .map(({ p, d }) => `${p.concepto} ${p.monto} ≠ ${totalMostrado(d)}`);
     expect(malos).toEqual([]);
+  });
+
+  it("para Administración también suma, con los anulados incluidos", () => {
+    const malos = datos.pagos
+      .map((p) => ({ p, d: detalleDeCobro(p, contextoDe(p.clienteId), "casa") }))
+      .filter(({ p, d }) => totalMostrado(d) !== p.monto)
+      .map(({ p, d }) => `${p.concepto} ${p.monto} ≠ ${totalMostrado(d)}`);
+    expect(malos).toEqual([]);
+  });
+
+  it("a Administración no se le habla de tú", () => {
+    // Las notas del dueño dicen "lo cancelaste", "tu pago", "te lo
+    // devolvemos". Leídas en Pagos, eso es hablarle a la dueña como si
+    // fuera la clienta.
+    const deTu = /\b(tu|tus|te|llevas|reservaste|cancelaste|pagaste)\b/i;
+    const malas = datos.pagos
+      .flatMap((p) => detalleDeCobro(p, contextoDe(p.clienteId), "casa").notas)
+      .filter((nota) => deTu.test(nota));
+    expect([...new Set(malas)]).toEqual([]);
   });
 
   it("todos encuentran de qué son, y ninguno queda sin líneas", () => {

@@ -21,7 +21,12 @@ import { EstadoVacio } from "@/components/shared/estado-vacio";
 import { PrecioCLP } from "@/components/shared/precio";
 import { Tile } from "@/components/shared/tile";
 import { useAccion, useConsulta } from "@/lib/hooks/use-consulta";
-import { etiquetaConcepto } from "@/lib/rules/cobro-mensual";
+import { CobroExplicadoFila } from "@/components/admin/cobro-explicado";
+import {
+  detalleDeCobro,
+  type ContextoDeCobros,
+} from "@/lib/rules/detalle-cobro";
+import { cargarContextoDeCobros } from "@/lib/servicios/detalle-cobros";
 import { hoyDelStaff } from "@/lib/servicios/asistencia";
 import {
   cargarCobranza,
@@ -148,7 +153,15 @@ export default function Pagos() {
               </span>
             </>
           ) : (
-            <Button size="lg" disabled={ocupado} onClick={emitir}>
+            // Puede partirse en dos líneas: el botón no se achica solo
+            // (`whitespace-nowrap`), y a 320 de ancho "Emitir cuentas de
+            // Noviembre 2026" se salía 53 px de la pantalla.
+            <Button
+              size="lg"
+              disabled={ocupado}
+              onClick={emitir}
+              className="h-auto min-h-12 max-w-full py-2 text-left whitespace-normal"
+            >
               <FileText />
               {/* Una sola etiqueta y no texto + span sueltos: el botón es
                   flex con gap-2, así que dos hijos reciben ese gap ADEMÁS
@@ -173,7 +186,8 @@ export default function Pagos() {
       ) : (
         <div className="space-y-2">
           <p className="text-muted-foreground text-sm">
-            Ordenados por monto. Toca un cliente para ver el detalle.
+            Ordenados por monto. Toca un cliente para ver sus cobros, y un
+            cobro para ver de dónde sale.
           </p>
           {datos.porCliente.map((deuda) => (
             <DeudaCliente
@@ -248,38 +262,79 @@ function DeudaCliente({
       </button>
 
       {abierto && (
-        <ul className="divide-border/60 divide-y border-t border-border/60 px-3">
-          {deuda.pagos.map((pago) => (
-            <li
-              key={pago.id}
-              className="flex flex-wrap items-center gap-3 py-2.5"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold">
-                  {etiquetaConcepto(pago.concepto)}
-                </p>
-                <p className="text-muted-foreground text-sm">
-                  Emitido el {formatearFecha(pago.emitidoEn)}
-                  {pago.venceEn && ` · vence el ${pago.venceEn}`}
-                </p>
-              </div>
-              {estaVencido(pago, hoy) && (
-                <Badge variant="destructive">Vencido</Badge>
-              )}
-              <PrecioCLP monto={pago.monto} />
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={ocupado}
-                onClick={() => onCobrar(pago.id)}
-              >
-                <Check />
-                Cobrado
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <CobrosDeLaDeuda
+          deuda={deuda}
+          hoy={hoy}
+          ocupado={ocupado}
+          onCobrar={onCobrar}
+        />
       )}
     </div>
   );
 }
+
+/**
+ * Los cobros pendientes de un cliente, cada uno con su detalle.
+ *
+ * Va aparte de `DeudaCliente` para pedir lo que explica los cobros recién
+ * cuando la tarjeta se abre: con treinta clientes debiendo, traer las
+ * estadías y reservas de todos para mostrar treinta tarjetas cerradas sería
+ * cargar lo que nadie está mirando.
+ *
+ * Mientras llega, cada fila muestra el concepto y el monto, que es lo que
+ * mostraba antes: marcar un cobro no espera a su desglose.
+ */
+function CobrosDeLaDeuda({
+  deuda,
+  hoy,
+  ocupado,
+  onCobrar,
+}: {
+  deuda: DeudaDeCliente;
+  hoy: string;
+  ocupado: boolean;
+  onCobrar: (pagoId: string) => void;
+}) {
+  const contexto = useConsulta(
+    (repo) => cargarContextoDeCobros(repo, deuda.cliente.id),
+    [deuda.cliente.id],
+  );
+
+  return (
+    <ul className="divide-border/60 divide-y border-t border-border/60 px-3">
+      {deuda.pagos.map((pago) => (
+        <CobroExplicadoFila
+          key={pago.id}
+          pago={pago}
+          detalle={detalleDeCobro(pago, contexto.datos ?? SIN_CONTEXTO, "casa")}
+          situacion={estaVencido(pago, hoy) ? "vencido" : undefined}
+          bajada={`Emitido el ${formatearFecha(pago.emitidoEn)}${
+            pago.venceEn ? ` · vence el ${formatearFecha(pago.venceEn)}` : ""
+          }`}
+          accion={
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={ocupado}
+              onClick={() => onCobrar(pago.id)}
+            >
+              <Check />
+              Cobrado
+            </Button>
+          }
+        />
+      ))}
+    </ul>
+  );
+}
+
+const SIN_CONTEXTO: ContextoDeCobros = {
+  perros: [],
+  estadias: [],
+  reservas: [],
+  servicios: [],
+  planes: [],
+  ordenes: [],
+  cuentas: [],
+  pagos: [],
+};

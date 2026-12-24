@@ -15,6 +15,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { AprobarSinDiaDePrueba } from "@/components/admin/aprobar-sin-dia-de-prueba";
+import { CobrosDeCliente } from "@/components/admin/cobros-de-cliente";
 import { PerroAvatar } from "@/components/shared/perro-avatar";
 import {
   aBorrador,
@@ -176,6 +177,10 @@ export function FichaCliente({
             ))
           )}
         </section>
+
+        <Separator />
+
+        <CobrosDeCliente clienteId={cliente.id} hoy={hoy} />
       </div>
 
       <SheetFooter>

@@ -90,16 +90,62 @@ const NOMBRE_SERVICIO: Record<ServicioAgendado["tipo"], string> = {
 const mayuscula = (texto: string) =>
   texto.charAt(0).toUpperCase() + texto.slice(1);
 
+/**
+ * Para quién se escribe. Los números son los mismos; cambia la voz de las
+ * notas: al dueño se le habla de tú ("lo cancelaste"), y a Administración
+ * se le cuenta lo que pasó ("lo canceló").
+ */
+export type LectorDelCobro = "dueno" | "casa";
+
+/** Un cobro en cero y reembolsado: se anuló o se perdonó antes de pagarse. */
+export function estaAnulado(pago: Pick<Pago, "estado" | "monto">): boolean {
+  return pago.estado === "reembolsado" && pago.monto === 0;
+}
+
 /** El detalle de un cobro. Nunca falla: sin referencia, dice lo que sabe. */
 export function detalleDeCobro(
   pago: Pago,
   contexto: ContextoDeCobros,
+  para: LectorDelCobro = "dueno",
 ): DetalleDeCobro {
-  const armado = armar(pago, contexto) ?? sinReferencia(pago);
-  return { ...armado, notas: [...armado.notas, ...notasDeEstado(pago)] };
+  const armado = armar(pago, contexto, para) ?? sinReferencia(pago);
+
+  // Un cobro anulado quedó en cero como constancia. Mostrarle el desglose
+  // de lo que valía, con un "ajuste" que lo lleva a cero, sería explicar
+  // una cuenta que nadie hizo: se dice qué era y que se anuló. Solo lo ve
+  // Administración —al dueño no se le muestran los cobros en cero—.
+  if (estaAnulado(pago)) {
+    const esRecargo = pago.concepto.startsWith("recargo_");
+    return {
+      titulo: armado.titulo,
+      cuando: armado.cuando,
+      lineas: [
+        {
+          concepto: esRecargo ? "Recargo perdonado" : "Cobro anulado",
+          detalle: "Queda en cero como constancia",
+          monto: 0,
+        },
+      ],
+      descuentos: [],
+      ajustes: [],
+      notas: [
+        esRecargo
+          ? "Se decidió no cobrarlo."
+          : "Se anuló antes de pagarse, así que no hay nada que devolver.",
+      ],
+    };
+  }
+
+  return { ...armado, notas: [...armado.notas, ...notasDeEstado(pago, para)] };
 }
 
-function armar(pago: Pago, c: ContextoDeCobros): DetalleDeCobro | null {
+function armar(
+  pago: Pago,
+  c: ContextoDeCobros,
+  para: LectorDelCobro,
+): DetalleDeCobro | null {
+  /** La misma frase en las dos voces: la del dueño y la de la casa. */
+  const v = (dueno: string, casa: string) => (para === "casa" ? casa : dueno);
   const de = (perroId: string) => {
     const nombre = c.perros.find((p) => p.id === perroId)?.nombre;
     return nombre ? ` de ${nombre}` : "";
@@ -114,7 +160,7 @@ function armar(pago: Pago, c: ContextoDeCobros): DetalleDeCobro | null {
         {
           titulo: `Día de jardín${de(estadia.perroId)}`,
           cuando: cuandoEstuvo(estadia),
-          notas: notasDelDia(estadia, pago),
+          notas: notasDelDia(estadia, pago, para),
         },
         estadia.cotizacion && cotizacionDelDiaSinRecargo(estadia.cotizacion),
         "Valor del día",
@@ -160,7 +206,10 @@ function armar(pago: Pago, c: ContextoDeCobros): DetalleDeCobro | null {
         cuando: `Del ${formatearFecha(reserva.inicioProgramado)} a las ${formatearHora(reserva.inicioProgramado)} al ${formatearFecha(reserva.finProgramado)} a las ${formatearHora(reserva.finProgramado)}`,
       };
       const porcentaje = Math.round(NEGOCIO.hotel.fraccionAbono * 100);
-      const nota = `Es el ${porcentaje}% del valor con que reservaste. El resto se cobra al retiro, según la hora real de salida.`;
+      const nota = v(
+        `Es el ${porcentaje}% del valor con que reservaste. El resto se cobra al retiro, según la hora real de salida.`,
+        `Es el ${porcentaje}% del valor de la reserva. El resto se cobra al retiro, según la hora real de salida.`,
+      );
       const cot = reserva.cotizacion;
 
       // Si la estadía ya se cerró, el desglose guardado es el de lo que
@@ -212,7 +261,10 @@ function armar(pago: Pago, c: ContextoDeCobros): DetalleDeCobro | null {
           descuentos: [],
           ajustes: [],
           notas: [
-            "El saldo se calcula con la hora real de salida, menos el abono que pagaste al reservar.",
+            v(
+              "El saldo se calcula con la hora real de salida, menos el abono que pagaste al reservar.",
+              "El saldo se calcula con la hora real de salida, menos el abono de la reserva.",
+            ),
           ],
         };
       }
@@ -334,8 +386,14 @@ function armar(pago: Pago, c: ContextoDeCobros): DetalleDeCobro | null {
         ajustes: [],
         notas: [
           plan.porConfirmar
-            ? "Se activa cuando recibamos tu pago."
-            : `Llevas ${plan.diasUsados} de ${plan.diasTotales} días usados.`,
+            ? v(
+                "Se activa cuando recibamos tu pago.",
+                "Se activa al marcar este cobro como pagado.",
+              )
+            : v(
+                `Llevas ${plan.diasUsados} de ${plan.diasTotales} días usados.`,
+                `Lleva ${plan.diasUsados} de ${plan.diasTotales} días usados.`,
+              ),
         ],
       };
     }
@@ -352,7 +410,10 @@ function armar(pago: Pago, c: ContextoDeCobros): DetalleDeCobro | null {
         },
         servicio.cotizacion,
         "Valor de referencia",
-        "El valor de referencia es el del afiche. El definitivo se confirma con tu perro acá: el pelo y el peso en el baño, los kilómetros y la hora en el traslado.",
+        v(
+          "El valor de referencia es el del afiche. El definitivo se confirma con tu perro acá: el pelo y el peso en el baño, los kilómetros y la hora en el traslado.",
+          "El valor de referencia es el que vio el dueño al pedirlo. El del cobro es el que se confirmó desde Pagos.",
+        ),
       );
     }
 
@@ -397,7 +458,10 @@ function armar(pago: Pago, c: ContextoDeCobros): DetalleDeCobro | null {
         descuentos: [],
         ajustes: [],
         notas: [
-          "Junta la renovación de tus planes con lo que quedó sin pagar del mes anterior.",
+          v(
+            "Junta la renovación de tus planes con lo que quedó sin pagar del mes anterior.",
+            "Junta la renovación de sus planes con lo que quedó sin pagar del mes anterior.",
+          ),
         ],
       };
     }
@@ -489,16 +553,21 @@ function cuandoEstuvo(estadia: EstadiaJardin): string {
   return `${dia} · de ${formatearHora(estadia.inicioProgramado)} a ${formatearHora(estadia.finProgramado)}`;
 }
 
-function notasDelDia(estadia: EstadiaJardin, pago: Pago): string[] {
+function notasDelDia(
+  estadia: EstadiaJardin,
+  pago: Pago,
+  para: LectorDelCobro,
+): string[] {
   const horas = NEGOCIO.jardin.horasParaCancelarSinCosto;
+  const quien = para === "casa" ? "Lo canceló" : "Lo cancelaste";
   if (estadia.estado === "cancelada") {
     // Un día cancelado con su cobro devuelto es el que se canceló a tiempo:
     // decirle "se cobra igual" al lado de "te lo devolvemos" era
     // contradecirse en dos líneas seguidas.
     return [
       pago.estado === "reembolsado"
-        ? "Lo cancelaste a tiempo, así que este día no se cobra."
-        : `Lo cancelaste con menos de ${horas} horas de aviso, así que el día se cobra igual.`,
+        ? `${quien} a tiempo, así que este día no se cobra.`
+        : `${quien} con menos de ${horas} horas de aviso, así que el día se cobra igual.`,
     ];
   }
   if (estadia.estado === "no_show") {
@@ -508,19 +577,33 @@ function notasDelDia(estadia: EstadiaJardin, pago: Pago): string[] {
 }
 
 /** Lo que dice el estado del cobro: cuándo se pagó, o qué pasa con la plata. */
-function notasDeEstado(pago: Pago): string[] {
+function notasDeEstado(pago: Pago, para: LectorDelCobro): string[] {
+  const casa = para === "casa";
   if (pago.estado === "reembolsado") {
+    if (pago.devolucionTransferidaEn) {
+      const dia = formatearFecha(pago.devolucionTransferidaEn);
+      return [casa ? `Devuelto el ${dia}.` : `Te lo devolvimos el ${dia}.`];
+    }
     return [
-      pago.devolucionTransferidaEn
-        ? `Te lo devolvimos el ${formatearFecha(pago.devolucionTransferidaEn)}.`
+      casa
+        ? "Está pagado y hay que devolverlo: aparece en Por devolver."
         : "Te lo vamos a devolver por transferencia.",
     ];
   }
   if (pago.estado === "pagado" && pago.pagadoEn) {
-    return [`Pagado el ${formatearFecha(pago.pagadoEn)}.`];
+    // A la casa le sirve además por dónde entró la plata.
+    const como =
+      casa && pago.metodo ? ` por ${NOMBRE_DEL_METODO[pago.metodo]}` : "";
+    return [`Pagado el ${formatearFecha(pago.pagadoEn)}${como}.`];
   }
   return [];
 }
+
+const NOMBRE_DEL_METODO: Record<NonNullable<Pago["metodo"]>, string> = {
+  webpay: "Webpay",
+  transferencia: "transferencia",
+  efectivo: "efectivo",
+};
 
 /**
  * La suma de lo que se muestra. Tiene que dar el monto del cobro: es lo que
