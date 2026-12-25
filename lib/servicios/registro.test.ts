@@ -19,7 +19,6 @@ import {
   RegistroRechazado,
 } from "./registro";
 import { devolucionesPorTransferir } from "./cobros-pendientes";
-import { habilitarPeso } from "./perros";
 import { cancelarDiaDeJardin, ReservaRechazada } from "./reservas";
 
 const LUNES = "2026-06-15";
@@ -136,39 +135,52 @@ describe("crearCuenta", () => {
     expect(await repo.perros.listar()).toHaveLength(0);
   });
 
-  it("con sobrepeso crea la cuenta y le avisa a Administración", async () => {
-    const { perro } = await crearCuenta(
-      repo,
-      {
-        cuenta: CUENTA,
-        perro: { ...PERRO, pesoKg: NEGOCIO.admision.pesoMaximoKg + 5 },
-      },
-      DOMINGO,
-    );
+  // Hasta el 25-12-2026 la cuenta se creaba igual y Administración podía
+  // habilitar al perro. La dueña definió que no hay excepción.
+  it("con sobrepeso no crea la cuenta, y no queda nada a medias", async () => {
+    await expect(
+      crearCuenta(
+        repo,
+        {
+          cuenta: CUENTA,
+          perro: { ...PERRO, pesoKg: NEGOCIO.admision.pesoMaximoKg + 5 },
+        },
+        DOMINGO,
+      ),
+    ).rejects.toThrow(RegistroRechazado);
 
-    const [aviso] = await repo.notificaciones.listar();
-    expect(aviso.perroId).toBe(perro.id);
-    expect(aviso.titulo).toContain("habilitarlo");
+    expect(await repo.clientes.listar()).toHaveLength(0);
+    expect(await repo.perros.listar()).toHaveLength(0);
+    expect(await repo.notificaciones.listar()).toEqual([]);
   });
 
-  it("pero el día de prueba espera a que lo habiliten", async () => {
+  it("con los 20 kg justos sí", async () => {
     const { perro } = await crearCuenta(
       repo,
       {
         cuenta: CUENTA,
-        perro: { ...PERRO, pesoKg: NEGOCIO.admision.pesoMaximoKg + 5 },
+        perro: { ...PERRO, pesoKg: NEGOCIO.admision.pesoMaximoKg },
       },
       DOMINGO,
     );
+    expect(perro.pesoKg).toBe(NEGOCIO.admision.pesoMaximoKg);
+  });
 
-    const antes = await cotizarDiaDePrueba(repo, perro.id, LUNES, 9 * 60, DOMINGO);
-    expect(antes.sePuede).toBe(false);
-    expect(antes.admision.bloqueos[0].motivo).toBe("peso");
+  // No se puede inscribir con sobrepeso, pero la ficha de un perro que ya
+  // es de la casa puede subir: no hay botón que lo habilite.
+  it("un perro que sube de peso después deja de poder agendar", async () => {
+    const { perro } = await crearCuenta(
+      repo,
+      { cuenta: CUENTA, perro: PERRO },
+      DOMINGO,
+    );
+    await repo.perros.actualizar(perro.id, {
+      pesoKg: NEGOCIO.admision.pesoMaximoKg + 5,
+    });
 
-    await habilitarPeso(repo, perro.id, DOMINGO);
-
-    const despues = await cotizarDiaDePrueba(repo, perro.id, LUNES, 9 * 60, DOMINGO);
-    expect(despues.sePuede).toBe(true);
+    const cotizado = await cotizarDiaDePrueba(repo, perro.id, LUNES, 9 * 60, DOMINGO);
+    expect(cotizado.sePuede).toBe(false);
+    expect(cotizado.admision.bloqueos[0].motivo).toBe("peso");
   });
 
   it("una cuenta sin sobrepeso no deja avisos", async () => {
@@ -176,7 +188,7 @@ describe("crearCuenta", () => {
     expect(await repo.notificaciones.listar()).toEqual([]);
   });
 
-  it("no deja crear la cuenta de un macho sin castrar de más de 7 meses", async () => {
+  it("no deja crear la cuenta de un macho sin castrar", async () => {
     await expect(
       crearCuenta(repo, {
         cuenta: CUENTA,
@@ -190,7 +202,8 @@ describe("crearCuenta", () => {
     ).rejects.toThrow(RegistroRechazado);
   });
 
-  it("pero sí la de un cachorro que todavía no tiene la edad", async () => {
+  // Hasta el 25-12-2026 al cachorro de menos de 7 meses no se le exigía.
+  it("ni la de un cachorro: no hay excepción por edad", async () => {
     await expect(
       crearCuenta(repo, {
         cuenta: CUENTA,
@@ -202,7 +215,9 @@ describe("crearCuenta", () => {
           fechaNacimiento: "2026-02-15",
         },
       }, DOMINGO),
-    ).resolves.toBeTruthy();
+    ).rejects.toThrow(RegistroRechazado);
+
+    expect(await repo.clientes.listar()).toHaveLength(0);
   });
 
   it("calcula el vencimiento de cada vacuna con la duración configurada", async () => {

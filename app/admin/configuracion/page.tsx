@@ -283,9 +283,9 @@ export default function Configuracion() {
             Dónde nos escriben
           </CardTitle>
           <p className="text-muted-foreground text-sm text-pretty">
-            El WhatsApp que ve el dueño cuando algo se conversa, como un perro
-            que pasa del peso. Sin número, la app le dice que le escribimos
-            nosotros.
+            El WhatsApp que ve el dueño cuando algo se conversa, como un día
+            de prueba que no se aprobó. Sin número, la app le dice que le
+            escribimos nosotros.
           </p>
         </CardHeader>
         <CardContent>

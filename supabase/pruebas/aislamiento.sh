@@ -915,6 +915,44 @@ intento_como "$STAFF" "el cuidador registra una noche sin reserva" "en_curso" \
      values ('$ANA_CLI', '$LOLA', now(), now() + interval '24 hours', now(), now(), 'en_curso', '{\"total\": 24000, \"abono\": 0}'::jsonb, 0, false)
    returning estado;"
 
+# ── El peso y la castración, sin excepciones ─────────────────────────
+#
+# Desde `admision_sin_excepciones` (25-12-2026) se acabaron las dos que
+# había: la habilitación por peso que daba Administración y la edad de
+# castración. Ni se inscribe ni se agenda.
+echo "▸ el peso y la castración, sin excepciones"
+PERRO_DE_ANA="insert into perros (cliente_id, nombre, raza, peso_kg, sexo, esterilizado, fecha_nacimiento)"
+# El sexo, la castración y la habilitación vieja solo los toca quien tiene
+# sesión de equipo (`proteger_ficha_de_la_casa` no deja pasar ni al editor
+# SQL), así que la ficha se prepara como Administración y se vuelve a Ana.
+como_admin () {
+  echo "select set_config('prueba.uid', '$ADMIN', true); $1
+        select set_config('prueba.uid', '$ANA', true);"
+}
+intento "inscribe un perro de 25 kg" "hasta 20 kg" \
+  "$PERRO_DE_ANA values ('$ANA_CLI', 'Grandote', 'Mestizo', 25, 'hembra', true, current_date - 900);"
+intento "inscribe un macho sin castrar" "castrados para inscribirse" \
+  "$PERRO_DE_ANA values ('$ANA_CLI', 'Entero', 'Mestizo', 8, 'macho', false, current_date - 900);"
+intento "ni siendo cachorro de tres meses" "castrados para inscribirse" \
+  "$PERRO_DE_ANA values ('$ANA_CLI', 'Cachorro', 'Mestizo', 4, 'macho', false, current_date - 90);"
+intento "con 20 kg justos y castrado, sí" "1" \
+  "$PERRO_DE_ANA values ('$ANA_CLI', 'Justo', 'Mestizo', 20, 'macho', true, current_date - 900);
+   select count(*) from perros where nombre = 'Justo';"
+intento "una hembra sin esterilizar, también" "1" \
+  "$PERRO_DE_ANA values ('$ANA_CLI', 'Libre', 'Mestizo', 9, 'hembra', false, current_date - 900);
+   select count(*) from perros where nombre = 'Libre';"
+intento "la habilitación por peso de antes ya no deja agendar" "Pasa del peso" \
+  "$(lola_lista) $(como_admin "update perros set peso_kg = 24, excepcion_peso = jsonb_build_object('hastaKg', 24) where id = '$LOLA';") $DIA_SUELTO"
+intento "un cachorro macho sin castrar tampoco agenda" "deben estar castrados" \
+  "$(lola_lista) $(como_admin "update perros set sexo = 'macho', esterilizado = false, fecha_nacimiento = current_date - 90 where id = '$LOLA';") $DIA_SUELTO"
+intento "su perro sube de peso en la ficha (debe poder)" "23.00" \
+  "update perros set peso_kg = 23 where id = '$LOLA'; select peso_kg from perros where id = '$LOLA';"
+intento "y con eso ya no agenda" "Pasa del peso" \
+  "$(lola_lista) update perros set peso_kg = 23 where id = '$LOLA'; $DIA_SUELTO"
+intento_como "$ADMIN" "Administración restaura a uno que ya pasaba" "1" \
+  "insert into perros (cliente_id, nombre, raza, peso_kg, sexo, esterilizado) values ('$ANA_CLI', 'Respaldo', 'Mestizo', 23, 'macho', true);
+   select count(*) from perros where nombre = 'Respaldo';"
+
 echo "▸ repetir un archivo suelto no rompe los demás"
 psql -h "$D" -U postgres -v ON_ERROR_STOP=1 -q \
   -f "$raiz/supabase/migrations/20261014120100_permisos.sql" >/dev/null 2>&1

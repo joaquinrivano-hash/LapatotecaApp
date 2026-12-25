@@ -96,15 +96,12 @@ export function alertasDePerro(
     });
   }
 
-  if (perro.pesoKg > NEGOCIO.admision.pesoMaximoKg) {
-    const habilitado = !excedePeso(perro);
+  if (excedePeso(perro)) {
     alertas.push({
       tipo: "sobre_peso",
       perroId: perro.id,
-      mensaje: habilitado
-        ? `Pesa ${perro.pesoKg} kg: está habilitado aunque pase de los ${NEGOCIO.admision.pesoMaximoKg} kg.`
-        : `Pesa ${perro.pesoKg} kg y el máximo es ${NEGOCIO.admision.pesoMaximoKg} kg. No puede agendar hasta que Administración lo habilite.`,
-      bloquea: !habilitado,
+      mensaje: `Pesa ${perro.pesoKg} kg y el máximo es ${NEGOCIO.admision.pesoMaximoKg} kg: no puede agendar.`,
+      bloquea: true,
     });
   }
 

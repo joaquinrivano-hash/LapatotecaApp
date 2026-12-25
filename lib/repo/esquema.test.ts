@@ -60,9 +60,15 @@ const PARES: Record<string, string> = {
  * Columnas que existen en la base y NO tienen campo en TypeScript, a
  * propósito. `perfil_id` amarra el cliente a su cuenta de Supabase: lo usan
  * las políticas de acceso y la app no tiene por qué verlo.
+ *
+ * `excepcion_peso` era la habilitación de un perro que pasaba del peso.
+ * Desde el 25-12-2026 no hay excepción y la app dejó de leerla; la columna
+ * se queda porque hay fichas que la traen y porque el disparador
+ * `proteger_ficha_de_la_casa` la nombra: botarla lo rompería.
  */
 const SOLO_EN_LA_BASE: Record<string, string[]> = {
   clientes: ["perfil_id"],
+  perros: ["excepcion_peso"],
 };
 
 export function aSnake(campo: string): string {

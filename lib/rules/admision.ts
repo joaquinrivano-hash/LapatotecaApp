@@ -7,7 +7,6 @@
  */
 
 import { NEGOCIO } from "@/lib/config/negocio";
-import { leCorrespondeEstarCastrado } from "@/lib/rules/perro";
 import { diasEntre } from "@/lib/utils/fecha";
 import type { FechaISO, Perro, TipoVacuna, Vacuna } from "@/lib/types";
 
@@ -113,14 +112,32 @@ export function vacunasPorVencer(
 }
 
 /**
- * true si pasa del peso máximo y Administración no lo habilitó.
+ * true si pasa del peso máximo. No hay excepción.
  *
- * La excepción cubre hasta el peso con que se habilitó: si la ficha sube
- * después, ya no es el perro que alguien miró.
+ * Hasta el 25-12-2026 Administración podía habilitar a un perro que pasara
+ * del peso; la dueña definió que no se aceptan perros de más de 20 kg, sin
+ * vuelta. Los 20 kg justos entran.
  */
-export function excedePeso(perro: Perro): boolean {
-  if (perro.pesoKg <= NEGOCIO.admision.pesoMaximoKg) return false;
-  return !perro.excepcionPeso || perro.pesoKg > perro.excepcionPeso.hastaKg;
+export function excedePeso(perro: { pesoKg?: number }): boolean {
+  return (perro.pesoKg ?? 0) > NEGOCIO.admision.pesoMaximoKg;
+}
+
+/**
+ * true si es un macho sin castrar. Tampoco hay excepción, ni por edad.
+ *
+ * Hasta el 25-12-2026 no se le exigía al cachorro de menos de 7 meses. La
+ * dueña definió que no se registra ningún macho sin esterilizar. `undefined`
+ * es "todavía no contesta" en el formulario, y eso lo pide la ficha, no esto.
+ */
+export function faltaCastracion(perro: {
+  sexo?: Perro["sexo"];
+  esterilizado?: boolean;
+}): boolean {
+  return (
+    NEGOCIO.admision.esterilizacionObligatoriaEnMachos &&
+    perro.sexo === "macho" &&
+    perro.esterilizado === false
+  );
 }
 
 export interface OpcionesAdmision {
@@ -141,22 +158,13 @@ export function evaluarAdmision(
   if (excedePeso(perro)) {
     problemas.push({
       motivo: "peso",
-      mensaje: `${perro.nombre} pesa ${perro.pesoKg} kg y recibimos perritos de hasta ${NEGOCIO.admision.pesoMaximoKg} kg. Escríbenos y lo conversamos antes de agendar.`,
+      mensaje: `${perro.nombre} pesa ${perro.pesoKg} kg y recibimos perritos de hasta ${NEGOCIO.admision.pesoMaximoKg} kg, así que no lo podemos recibir.`,
       subsanable: false,
       bloquea: true,
     });
   }
 
-  if (
-    NEGOCIO.admision.esterilizacionObligatoriaEnMachos &&
-    perro.sexo === "macho" &&
-    !perro.esterilizado &&
-    leCorrespondeEstarCastrado(
-      perro.fechaNacimiento,
-      fecha,
-      NEGOCIO.admision.mesesParaExigirCastracion,
-    )
-  ) {
+  if (faltaCastracion(perro)) {
     problemas.push({
       motivo: "esterilizacion",
       mensaje: `${perro.nombre} necesita estar castrado para quedarse con nosotros.`,

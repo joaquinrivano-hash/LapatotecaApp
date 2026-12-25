@@ -140,10 +140,8 @@ describe("registrarDueno", () => {
   // borrar, y esa persona no podría registrarse nunca más con su correo.
   it("valida la ficha ANTES de crear la cuenta de acceso", async () => {
     const a = auth(false);
-    // Un macho sin castrar, que es de lo poco que no tiene vuelta. El peso
-    // ya no sirve de ejemplo: desde que existe `excepcionPeso` avisa pero
-    // deja crear la cuenta, porque eso lo decide Administración mirando al
-    // perro y no el formulario.
+    // Un macho sin castrar: no tiene vuelta ni excepción. Desde el
+    // 25-12-2026 el sobrepeso tampoco, y serviría igual de ejemplo.
     const sinCastrar = {
       ...PERRO,
       sexo: "macho" as const,

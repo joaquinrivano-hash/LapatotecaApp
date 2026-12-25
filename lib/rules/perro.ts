@@ -180,25 +180,6 @@ export function vigenciaVacuna(
   return sumarMeses(fechaAplicacion, mesesDeDuracion);
 }
 
-/**
- * Si a esa fecha ya se le exige estar castrado.
- *
- * Antes de los 7 meses el veterinario todavía no la indica, así que rechazar a
- * un cachorro sería rechazarlo por algo que ni siquiera puede hacer. Sin fecha
- * de nacimiento se asume que ya tiene la edad: es lo prudente, y el dueño
- * siempre puede agregar la fecha.
- */
-export function leCorrespondeEstarCastrado(
-  nacimiento: FechaISO | undefined,
-  hoy: FechaISO,
-  mesesMinimos: number,
-): boolean {
-  if (!nacimiento) return true;
-  const edad = calcularEdad(nacimiento, hoy);
-  if (!edad) return false;
-  return edad.anios * 12 + edad.meses >= mesesMinimos;
-}
-
 /* ── Alimentación ──────────────────────────────────────────────────── */
 
 export const ETIQUETA_COMIDA: Record<Comida, string> = {

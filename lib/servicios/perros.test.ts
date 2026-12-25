@@ -3,8 +3,6 @@ import { crearAlmacenMemoria } from "@/lib/repo/almacen";
 import { CLAVE_ALMACEN, crearRepositorioLocal } from "@/lib/repo/local";
 import {
   actualizarPerroComoDueno,
-  habilitarPeso,
-  quitarHabilitacionDePeso,
   compararFichas,
 } from "@/lib/servicios/perros";
 import type { DatosPatoteca } from "@/lib/data/seed";
@@ -198,23 +196,5 @@ describe("actualizarPerroComoDueno", () => {
 
     expect(perro.diaDePrueba).toEqual(PELUSA.diaDePrueba);
     expect(cambios).toEqual([]);
-  });
-});
-
-describe("habilitarPeso", () => {
-  it("habilita hasta el peso que tiene hoy", async () => {
-    await repo.perros.actualizar("p1", { pesoKg: 24 });
-    const perro = await habilitarPeso(repo, "p1", "2026-09-28T12:00:00.000Z");
-
-    expect(perro.excepcionPeso).toEqual({
-      hastaKg: 24,
-      habilitadaEn: "2026-09-28T12:00:00.000Z",
-    });
-  });
-
-  it("y se puede deshacer", async () => {
-    await habilitarPeso(repo, "p1");
-    const perro = await quitarHabilitacionDePeso(repo, "p1");
-    expect(perro.excepcionPeso).toBeUndefined();
   });
 });

@@ -73,7 +73,9 @@ describe("reglas escritas en la base", () => {
         "PRECIOS.planes.tramosPorDia.1.precioPorDia",
         // 20261106120000_lo_que_el_dueno_no_se_salta
         "NEGOCIO.admision.pesoMaximoKg",
-        "NEGOCIO.admision.mesesParaExigirCastracion",
+        // 20261225120000_admision_sin_excepciones (la edad de castración,
+        // que estaba acá, se eliminó: ya no hay excepción para cachorros)
+        "NEGOCIO.admision.esterilizacionObligatoriaEnMachos",
         "NEGOCIO.capacidad.maximoSimultaneo",
         "NEGOCIO.agenda.diasMaximosDeAnticipacion",
         "NEGOCIO.diaDePrueba.maximoPorBloque",

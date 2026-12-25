@@ -301,16 +301,18 @@ export default function MiCuenta() {
                     />
                   </div>
                 )}
+                {/* Sin WhatsApp a propósito: no hay excepción por peso, y
+                    ofrecer escribirnos sería prometer una. Lo único que
+                    tiene vuelta es un peso mal anotado, y ese lo corrige
+                    el dueño en la ficha. */}
                 {excedePeso(perro) && (
-                  <div className="space-y-2 border-t border-border/60 p-3 text-sm">
+                  <div className="border-t border-border/60 p-3 text-sm">
                     <p className="text-pretty">
                       {perro.nombre} pasa de los{" "}
                       {NEGOCIO.admision.pesoMaximoKg} kg que recibimos, así que
-                      antes de agendar su día de prueba lo conversamos.
+                      no lo podemos recibir. Si el peso quedó mal anotado,
+                      corrígelo en su ficha.
                     </p>
-                    <ContactoCasa
-                      mensaje={`Hola, creé la cuenta de ${perro.nombre} (${perro.pesoKg} kg) y quiero conversar su día de prueba.`}
-                    />
                   </div>
                 )}
               </CardContent>

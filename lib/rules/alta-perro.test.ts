@@ -304,12 +304,20 @@ describe("reparosDeAlta", () => {
     expect(reparos(completo())).toEqual([]);
   });
 
-  it("el peso de más no bloquea la cuenta: se conversa", () => {
+  // Hasta el 25-12-2026 el peso se conversaba: la cuenta se creaba y
+  // Administración podía habilitar al perro. Ya no hay excepción.
+  it("el peso de más bloquea la cuenta, sin vuelta", () => {
     const [reparo] = reparos(completo({ pesoKg: 25 }));
 
-    expect(reparo.bloquea).toBe(false);
-    expect(reparo.conversar).toBe(true);
+    expect(reparo.bloquea).toBe(true);
     expect(reparo.mensaje).toContain(`${NEGOCIO.admision.pesoMaximoKg} kg`);
+  });
+
+  it("apenas pasado el máximo ya bloquea", () => {
+    const [reparo] = reparos(
+      completo({ pesoKg: NEGOCIO.admision.pesoMaximoKg + 0.1 }),
+    );
+    expect(reparo.bloquea).toBe(true);
   });
 
   it("el peso justo en el máximo no es un reparo", () => {
@@ -318,7 +326,7 @@ describe("reparosDeAlta", () => {
     ).toEqual([]);
   });
 
-  it("un macho sin castrar de más de 7 meses bloquea", () => {
+  it("un macho sin castrar bloquea", () => {
     const [reparo] = reparos(
       completo({ sexo: "macho", esterilizado: false, fechaNacimiento: "2024-01-01" }),
     );
@@ -327,15 +335,30 @@ describe("reparosDeAlta", () => {
     expect(reparo.mensaje).toContain("castrados");
   });
 
-  it("pero un cachorro de cuatro meses no", () => {
+  // Hasta el 25-12-2026 al cachorro de menos de 7 meses no se le exigía.
+  it("y un cachorro de cuatro meses también: no hay excepción por edad", () => {
+    const [reparo] = reparos(
+      completo({
+        sexo: "macho",
+        esterilizado: false,
+        fechaNacimiento: "2026-05-28",
+      }),
+    );
+
+    expect(reparo.bloquea).toBe(true);
+    expect(reparo.mensaje).toContain("cachorros");
+  });
+
+  it("un macho con sobrepeso y sin castrar trae los dos motivos", () => {
+    const todos = reparos(
+      completo({ pesoKg: 25, sexo: "macho", esterilizado: false }),
+    );
+    expect(todos.filter((r) => r.bloquea)).toHaveLength(2);
+  });
+
+  it("mientras no contesta si está castrado, no es un bloqueo: lo pide la ficha", () => {
     expect(
-      reparos(
-        completo({
-          sexo: "macho",
-          esterilizado: false,
-          fechaNacimiento: "2026-05-28",
-        }),
-      ),
+      reparos(completo({ sexo: "macho", esterilizado: undefined })),
     ).toEqual([]);
   });
 

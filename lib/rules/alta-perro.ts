@@ -12,9 +12,12 @@
  */
 
 import { NEGOCIO } from "@/lib/config/negocio";
-import { nombreVacuna } from "@/lib/rules/admision";
 import {
-  leCorrespondeEstarCastrado,
+  excedePeso,
+  faltaCastracion,
+  nombreVacuna,
+} from "@/lib/rules/admision";
+import {
   vigenciaAntiparasitario,
   vigenciaVacuna,
 } from "@/lib/rules/perro";
@@ -230,28 +233,49 @@ export interface ReparoDeAlta {
   /**
    * `true` cuando no tiene vuelta y por eso impide crear la cuenta.
    *
-   * Hoy solo la castración. Una vacuna o un antiparasitario vencidos tienen
-   * vuelta —se renuevan antes de venir—, así que avisan y dejan seguir:
-   * rechazar ahí sería perder a un cliente por algo que se arregla en una
-   * visita al veterinario.
+   * Son dos, y ninguno tiene excepción (lo definió la dueña el 25-12-2026):
+   * el peso sobre el máximo y el macho sin castrar. Hasta ese día el peso
+   * se conversaba —la cuenta se creaba y Administración podía habilitar al
+   * perro— y al cachorro de menos de 7 meses no se le pedía la castración.
    *
-   * El peso tampoco bloquea: a veces hay vuelta, y eso lo decide
-   * Administración mirando al perro, no el formulario. La cuenta se crea y el
-   * día de prueba espera a que lo habiliten (ver `excedePeso`).
+   * Una vacuna o un antiparasitario vencidos tienen vuelta —se renuevan
+   * antes de venir—, así que avisan y dejan seguir: rechazar ahí sería
+   * perder a un cliente por algo que se arregla en una visita al
+   * veterinario.
    */
   bloquea: boolean;
-  /**
-   * `true` cuando lo resuelve una conversación con la casa y no el dueño
-   * solo. La pantalla pone el WhatsApp al lado.
-   */
-  conversar?: boolean;
 }
 
-/** true si el peso declarado pasa del máximo de la casa. */
-export function pasaDelPeso(borrador: BorradorDePerro): boolean {
-  return Boolean(
-    borrador.pesoKg && borrador.pesoKg > NEGOCIO.admision.pesoMaximoKg,
-  );
+/**
+ * Lo que no deja inscribir a un perro, sin vuelta y sin excepción.
+ *
+ * Va aparte de `reparosDeAlta` porque vale para TODA alta, también la que
+ * hace Administración desde Clientes, que no pasa por el formulario largo
+ * ni tiene vacunas que revisar. La regla es la misma que después revisa la
+ * admisión al reservar (`excedePeso`, `faltaCastracion`): si el alta dejara
+ * pasar a un perro que nunca va a poder agendar, sería una cuenta que no
+ * sirve para nada.
+ */
+export function impedimentosDeInscripcion(perro: {
+  pesoKg?: number;
+  sexo?: BorradorDePerro["sexo"];
+  esterilizado?: boolean;
+}): string[] {
+  const impedimentos: string[] = [];
+
+  if (excedePeso(perro)) {
+    impedimentos.push(
+      `Recibimos perritos de hasta ${NEGOCIO.admision.pesoMaximoKg} kg, así que no podemos inscribirlo.`,
+    );
+  }
+
+  if (faltaCastracion(perro)) {
+    impedimentos.push(
+      "Los machos tienen que estar castrados para inscribirse, también los cachorros.",
+    );
+  }
+
+  return impedimentos;
 }
 
 export function reparosDeAlta(
@@ -261,29 +285,12 @@ export function reparosDeAlta(
 ): ReparoDeAlta[] {
   const reparos: ReparoDeAlta[] = [];
 
-  if (pasaDelPeso(borrador)) {
-    reparos.push({
-      mensaje: `Recibimos perritos de hasta ${NEGOCIO.admision.pesoMaximoKg} kg. Puedes crear la cuenta igual: lo conversamos y, si hay vuelta, te habilitamos el día de prueba.`,
-      bloquea: false,
-      conversar: true,
-    });
-  }
-
-  if (
-    NEGOCIO.admision.esterilizacionObligatoriaEnMachos &&
-    borrador.sexo === "macho" &&
-    borrador.esterilizado === false &&
-    leCorrespondeEstarCastrado(
-      borrador.fechaNacimiento,
-      hoy,
-      NEGOCIO.admision.mesesParaExigirCastracion,
-    )
-  ) {
-    reparos.push({
-      mensaje: "Los machos deben estar castrados.",
+  reparos.push(
+    ...impedimentosDeInscripcion(borrador).map((mensaje) => ({
+      mensaje,
       bloquea: true,
-    });
-  }
+    })),
+  );
 
   const vencidas = vacunasVencidas(borrador, configuracion, hoy);
   if (vencidas.length > 0) {

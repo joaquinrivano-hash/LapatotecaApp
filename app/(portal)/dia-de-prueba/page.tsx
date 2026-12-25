@@ -74,9 +74,19 @@ const DIAS_A_LA_VISTA = 14;
 
 /**
  * Lo que el dueño puede resolver solo, poniendo una fecha al día en la ficha.
- * El resto —peso, castración, sociabilidad— se conversa con la casa.
  */
 const MOTIVOS_DEL_DUENO: MotivoRechazo[] = ["vacunas", "desparasitacion"];
+
+/**
+ * Lo que pasa por la casa: la castración —el dueño no la puede marcar, así
+ * que cuando lo castre nos avisa y la corregimos— y la sociabilidad, que la
+ * evalúa el equipo.
+ *
+ * El peso NO está acá: desde el 25-12-2026 no tiene excepción, y poner el
+ * WhatsApp al lado sería prometer una. Lo único que tiene vuelta es un peso
+ * mal anotado, y ese lo corrige el dueño en la ficha.
+ */
+const MOTIVOS_DE_LA_CASA: MotivoRechazo[] = ["esterilizacion", "sociabilidad"];
 
 export default function DiaDePrueba() {
   const hoy = hoyDelStaff();
@@ -198,9 +208,10 @@ export default function DiaDePrueba() {
   const losArreglaElDueno = pendientesDeFicha.filter((p) =>
     MOTIVOS_DEL_DUENO.includes(p.motivo),
   );
-  const hayQueConversar = pendientesDeFicha.some(
-    (p) => !MOTIVOS_DEL_DUENO.includes(p.motivo),
+  const hayQueConversar = pendientesDeFicha.some((p) =>
+    MOTIVOS_DE_LA_CASA.includes(p.motivo),
   );
+  const pasaDelPeso = pendientesDeFicha.some((p) => p.motivo === "peso");
 
   return (
     <div className="space-y-4">
@@ -277,6 +288,24 @@ export default function DiaDePrueba() {
                   <Pencil />
                   Actualizar la ficha de {elegido.nombre}
                 </Button>
+              </div>
+            )}
+
+            {pasaDelPeso && (
+              <div className="space-y-1.5">
+                <p className="text-muted-foreground text-xs text-pretty">
+                  Si el peso quedó mal anotado, corrígelo en su ficha.
+                </p>
+                {losArreglaElDueno.length === 0 && (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => setCorrigiendo(true)}
+                  >
+                    <Pencil />
+                    Corregir la ficha de {elegido.nombre}
+                  </Button>
+                )}
               </div>
             )}
 

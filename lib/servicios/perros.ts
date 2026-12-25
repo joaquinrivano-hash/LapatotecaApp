@@ -173,30 +173,3 @@ export async function actualizarPerroComoDueno(
 function nombreDe(cliente: Cliente | null): string {
   return cliente ? `${cliente.nombre} ${cliente.apellido}` : "El dueño";
 }
-
-/**
- * Administración recibe al perro aunque pase del peso.
- *
- * Queda habilitado hasta el peso que tiene hoy: si la ficha sube después, ya
- * no es el perro que alguien miró y hay que volver a hacerlo.
- */
-export async function habilitarPeso(
-  repo: RepositorioPatoteca,
-  perroId: ID,
-  ahora: InstanteISO = new Date().toISOString(),
-): Promise<Perro> {
-  const perro = await repo.perros.obtener(perroId);
-  if (!perro) throw new Error(`No existe el perro ${perroId}`);
-
-  return repo.perros.actualizar(perroId, {
-    excepcionPeso: { hastaKg: perro.pesoKg, habilitadaEn: ahora },
-  });
-}
-
-/** Deshace la excepción: el perro vuelve a quedar bloqueado por el peso. */
-export async function quitarHabilitacionDePeso(
-  repo: RepositorioPatoteca,
-  perroId: ID,
-): Promise<Perro> {
-  return repo.perros.actualizar(perroId, { excepcionPeso: undefined });
-}

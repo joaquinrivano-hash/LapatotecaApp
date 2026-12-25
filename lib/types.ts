@@ -227,19 +227,7 @@ export interface Perro {
   indicaciones?: string;
   /** Todo lo demás, en texto libre. */
   notas?: string;
-  /**
-   * Administración lo recibe aunque pase del peso máximo.
-   *
-   * Guarda hasta cuántos kilos se habilitó: si después la ficha dice que
-   * subió más, la excepción ya no cubre ese peso y hay que volver a mirarlo.
-   */
-  excepcionPeso?: ExcepcionPeso;
   creadoEn: InstanteISO;
-}
-
-export interface ExcepcionPeso {
-  hastaKg: number;
-  habilitadaEn: InstanteISO;
 }
 
 /**

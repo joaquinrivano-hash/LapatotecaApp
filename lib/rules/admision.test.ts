@@ -60,9 +60,32 @@ describe("evaluarAdmision", () => {
     );
   });
 
+  // Hasta el 25-12-2026 Administración podía habilitar a un perro que
+  // pasara del peso, y eso quedaba guardado en la ficha. Una ficha vieja
+  // puede seguir trayendo ese dato: ya no habilita nada.
+  it("una habilitación por peso de antes ya no vale", () => {
+    const habilitadoAntes = {
+      ...perro({ pesoKg: 24 }),
+      excepcionPeso: { hastaKg: 24, habilitadaEn: "2026-10-22T12:00:00.000Z" },
+    };
+    const r = evaluarAdmision(habilitadoAntes, { fecha: HOY });
+    expect(r.admitido).toBe(false);
+    expect(r.bloqueos[0].motivo).toBe("peso");
+  });
+
   it("rechaza al macho sin esterilizar", () => {
     const r = evaluarAdmision(perro({ esterilizado: false }), { fecha: HOY });
     expect(r.problemas.map((p) => p.motivo)).toContain("esterilizacion");
+  });
+
+  // Hasta el 25-12-2026 no se le exigía antes de los 7 meses.
+  it("también al cachorro: no hay excepción por edad", () => {
+    const r = evaluarAdmision(
+      perro({ esterilizado: false, fechaNacimiento: "2026-06-01" }),
+      { fecha: HOY },
+    );
+    expect(r.admitido).toBe(false);
+    expect(r.bloqueos.map((p) => p.motivo)).toEqual(["esterilizacion"]);
   });
 
   it("no le pide esterilización a las hembras", () => {

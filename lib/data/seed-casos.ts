@@ -780,7 +780,7 @@ export function generarSeedDeCasos(hoy: FechaISO = hoyISO()): DatosPatoteca {
     direccion: "Seminario 655",
     haceDias: 230,
     caso:
-      "Compró un plan que espera su pago. Tobi entró ayer sin reserva (falta cobrarlo) y debe un pack de paseos. Ramón cumplió 7 meses sin castrar.",
+      "Compró un plan que espera su pago. Tobi entró ayer sin reserva (falta cobrarlo) y debe un pack de paseos. Ramón es macho sin castrar: no puede agendar hasta que lo castren.",
   });
   const tobi = perro({
     clienteId: benjamin.id,
@@ -799,8 +799,11 @@ export function generarSeedDeCasos(hoy: FechaISO = hoyISO()): DatosPatoteca {
     raza: "Jack Russell Terrier",
     pesoKg: 6.8,
     sexo: "macho",
-    // Entró de cachorro, cuando la castración todavía no se exigía. Ya
-    // cumplió los 7 meses y ahora sí: no puede agendar hasta castrarlo.
+    // Se inscribió de cachorro y pasó su día de prueba cuando a los de
+    // menos de 7 meses todavía no se les exigía. Desde el 25-12-2026 no
+    // hay excepción por edad: hoy no se podría inscribir así, y no puede
+    // agendar hasta castrarlo. Por eso no tiene días de jardín: el test
+    // revisa que nadie haya venido saltándose la admisión de hoy.
     esterilizado: false,
     fechaNacimiento: sumarMeses(hoy, -8),
     diaDePrueba: {
@@ -926,7 +929,7 @@ export function generarSeedDeCasos(hoy: FechaISO = hoyISO()): DatosPatoteca {
     direccion: "Av. Macul 2410",
     haceDias: 40,
     caso:
-      "Zeus pasa del peso: espera que Administración lo habilite para agendar su día de prueba. El día de prueba de Mila no se aprobó.",
+      "Zeus subió a 24 kg en su ficha: pasa del peso y no puede agendar, sin excepción. El día de prueba de Mila no se aprobó.",
   });
   const mila = perro({
     clienteId: florencia.id,
@@ -946,6 +949,9 @@ export function generarSeedDeCasos(hoy: FechaISO = hoyISO()): DatosPatoteca {
     clienteId: florencia.id,
     nombre: "Zeus",
     raza: "Border Collie",
+    // Se inscribió con 19 kg y su dueña corrigió el peso ayer (ver el aviso
+    // más abajo). Con 24 kg no se habría podido inscribir: el alta lo
+    // rechaza, y desde el 25-12-2026 nadie lo puede habilitar.
     pesoKg: 24,
     sexo: "macho",
     // Tres años y unos meses: con años justos cumpliría hoy, y el
@@ -1222,20 +1228,6 @@ export function generarSeedDeCasos(hoy: FechaISO = hoyISO()): DatosPatoteca {
     }
   }
 
-  // Ramón vino un par de veces de cachorro, antes de los 7 meses.
-  for (const n of [-70, -63]) {
-    diaDeJardin({
-      perro: ramon,
-      dia: habilHasta(n),
-      desde: "09:00",
-      hasta: "13:00",
-      llego: "09:00",
-      salio: "13:05",
-      quienMarco: "Pili",
-      estado: "finalizada",
-    });
-  }
-
   /* ── Ayer ───────────────────────────────────────────────────────── */
 
   // Maia salió a las 21:20. Vino con un día suelto, que alcanza hasta el
@@ -1487,11 +1479,12 @@ export function generarSeedDeCasos(hoy: FechaISO = hoyISO()): DatosPatoteca {
   aviso({
     clienteId: florencia.id,
     perroId: zeus.id,
-    titulo: `${florencia.nombre} ${florencia.apellido} creó la cuenta de ${zeus.nombre}, que pasa del peso: hay que conversarlo y habilitarlo para agendar`,
+    titulo: `${florencia.nombre} ${florencia.apellido} cambió la ficha de ${zeus.nombre}`,
     cambios: [
       {
         campo: "Peso",
-        despues: `${zeus.pesoKg} kg (máximo ${NEGOCIO.admision.pesoMaximoKg} kg)`,
+        antes: "19 kg",
+        despues: `${zeus.pesoKg} kg`,
       },
     ],
     leida: false,

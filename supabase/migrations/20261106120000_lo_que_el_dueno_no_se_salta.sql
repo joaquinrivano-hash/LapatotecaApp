@@ -106,6 +106,11 @@ grant execute on function pico_de_ocupacion(timestamptz, timestamptz) to authent
 
 /* ── La admisión, leída por la base ───────────────────────────────── */
 
+-- OJO: esta es la regla ANTERIOR al 25-12-2026, con la habilitación por
+-- peso y la castración desde los 7 meses. La vigente, sin excepciones, la
+-- redefine `20261225120000_admision_sin_excepciones`; si se vuelve a correr
+-- este archivo suelto, hay que correr aquel después.
+--
 -- Los BLOQUEOS de `evaluarAdmision`, y solo esos: lo que avisa sin bloquear
 -- (desparasitación sin registro, sociabilidad sin evaluar) acá tampoco
 -- bloquea. Lanza con el motivo, porque "no admitido" a secas no le sirve a
@@ -118,7 +123,7 @@ as $$
 declare
   -- NEGOCIO.admision.pesoMaximoKg
   peso_maximo constant numeric := 20;
-  -- NEGOCIO.admision.mesesParaExigirCastracion
+  -- Ya no tiene gemela en NEGOCIO: la edad de castración se eliminó.
   meses_castracion constant integer := 7;
   obligatorias text[];
   tipo text;
@@ -136,7 +141,7 @@ begin
   end if;
 
   -- Castrado desde los 7 meses; sin fecha de nacimiento se asume que ya
-  -- tiene la edad, como `leCorrespondeEstarCastrado`.
+  -- tiene la edad.
   if f.sexo = 'macho' and not f.esterilizado
      and (f.fecha_nacimiento is null
           or f.fecha_nacimiento <= el_dia - make_interval(months => meses_castracion)) then

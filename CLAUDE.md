@@ -59,8 +59,10 @@ componente es un bug.**
 
 Se validan antes de permitir cualquier reserva:
 
-- Peso **hasta 20 kg**.
-- **Machos esterilizados** (las hembras no tienen este requisito).
+- Peso **hasta 20 kg**, **sin excepción**: un perro que pasa no se
+  inscribe ni reserva.
+- **Machos esterilizados**, **sin excepción y a cualquier edad** (las
+  hembras no tienen este requisito).
 - **Vacunas al día**: **óctuple, antirrábica y KC**, vigentes y sin vencer al
   día del servicio.
 - **Desparasitación interna y externa al día.** Sin registro se avisa pero no
@@ -236,9 +238,10 @@ cortes de peso en `NEGOCIO.spa`, y la regla en `lib/rules/servicios.ts`.
   | 10 a 20 kg | $25.000 | $30.000 |
   | Más de 20 kg | $30.000 | $35.000 |
 
-  Los 20 kg justos son medianos. El tramo de más de 20 kg existe aunque la
-  admisión llegue a 20: lo usa el perro que Administración habilitó por
-  peso. **Sin descuento de cliente**: los seis valores son los finales.
+  Los 20 kg justos son medianos. El tramo de más de 20 kg **se queda en la
+  tabla** porque está en el afiche (lo decidió la dueña el 25-12), pero
+  desde esa fecha no hay perros de más de 20 kg en la app: esos baños se
+  coordinan por fuera. **Sin descuento de cliente**: los seis valores son los finales.
   Sigue el de segundo perro, que es de la casa.
 - **Paseos sueltos**: $2.000 de 15 min y $4.000 de 30 min, y cada tres
   entra la promo ($5.000 y $10.000). Sin descuento de cliente.
@@ -925,28 +928,60 @@ Los desplegables son `<select>` **nativos**. En el celular abren la rueda del
 sistema, que se usa con una mano y trae la accesibilidad gratis; veinte razas
 en chips no caben y una lista dibujada a mano se pelea con el teclado de iOS.
 
-### Castrado: desde los 7 meses
+### El peso y la castración no tienen excepción
 
-Antes de esa edad el veterinario todavía no la indica, así que rechazar a un
-cachorro de cuatro meses sería rechazarlo por algo que ni siquiera puede
-hacer. `leCorrespondeEstarCastrado` lo decide, y sin fecha de nacimiento asume
-que ya tiene la edad: es lo prudente, y el dueño siempre puede agregarla.
+Lo definió la dueña el 25-12-2026, con estas palabras: "un perro que supera
+el peso límite (no se aceptan perros de más de 20 kg)" y "validar que no se
+registren machos sin esterilizar, no hay opción". Se acabaron las dos
+excepciones que había:
+
+- **La habilitación por peso.** Hasta ese día la cuenta se creaba igual, a
+  Administración le llegaba un aviso y podía recibir al perro desde la
+  ficha del cliente ("Recibirlo igual con 24 kg"). Ya no existe el botón ni
+  el servicio (`habilitarPeso`). Preguntada, eligió eliminarla **del todo**:
+  un perro que ya estaba habilitado deja de poder reservar.
+- **La edad de castración.** Al macho de menos de 7 meses no se le exigía,
+  porque el veterinario todavía no la indica. Preguntada, eligió
+  **ninguno sin castrar**, tenga la edad que tenga.
+
+Las reglas son `excedePeso` y `faltaCastracion`, en `lib/rules/admision.ts`,
+y las usan las dos puertas:
+
+- **El alta** (`impedimentosDeInscripcion`, en `alta-perro.ts`): bloquea la
+  cuenta. Vale también para el "Nuevo cliente" de Administración, que no
+  pasa por el formulario largo: por eso va aparte de `reparosDeAlta`.
+- **La admisión al reservar** (`evaluarAdmision`): bloquea a los que ya
+  estaban. Un perro que **sube de peso después** sigue pudiendo corregir su
+  ficha —es un hecho, y la ficha tiene que decirlo—, pero con más de 20 kg
+  no agenda.
+
+**No se ofrece el WhatsApp al lado del peso.** Poner "escríbenos" junto a
+algo que no tiene excepción es prometer una. Lo único que tiene vuelta es
+un peso mal anotado, y eso lo corrige el dueño en la ficha: Mi cuenta y el
+día de prueba lo dicen así. En la castración de un perro **ya inscrito** sí
+va, porque el dueño no puede marcarla solo: cuando lo castre nos avisa.
+
+`excepcion_peso` sigue existiendo como columna —hay fichas que la traen y
+`proteger_ficha_de_la_casa` la nombra— pero la app dejó de leerla
+(`SOLO_EN_LA_BASE`, en `esquema.test.ts`).
+
+En la base lo cuida `20261225120000_admision_sin_excepciones`:
+`revisar_admision` redefinida, y el disparador
+`solo_se_inscribe_lo_que_se_recibe`, que no deja al dueño inscribir un
+perro con sobrepeso ni un macho sin castrar escribiendo por fuera. Solo al
+dueño y solo al inscribir: restaurar un respaldo tiene que poder traer a un
+perro que subió de peso después.
 
 ### Lo que bloquea el alta y lo que solo avisa
 
 `reparosDeAlta` separa las dos cosas, igual que `evaluarAdmision`:
 
-- **Bloquea** lo que no tiene vuelta: la castración.
+- **Bloquea** lo que no tiene vuelta: el peso sobre 20 kg y el macho sin
+  castrar (ver arriba).
 - **Avisa** una vacuna o un antiparasitario vencidos. Se renuevan antes de
   venir, así que rechazar ahí sería perder un cliente por algo que se arregla
   en una visita al veterinario. El mensaje dice claro que sin ponerlos al día
   no lo podemos recibir el día de prueba.
-- **Se conversa** el peso. A veces hay vuelta y eso lo decide Administración
-  mirando al perro, no el formulario: la cuenta se crea, Administración recibe
-  una `Notificacion`, y el día de prueba queda bloqueado hasta que lo habilite
-  desde la ficha del cliente (`habilitarPeso`). La excepción guarda **hasta
-  cuántos kilos** se dio: si la ficha sube después, ya no es el perro que
-  alguien miró. La regla es `excedePeso`, en `admision.ts`.
 
 "Escríbenos" sin un número es una puerta pintada. `<ContactoCasa />` pone el
 WhatsApp de la casa, que es `Configuracion.whatsappDeContacto` y se edita en
@@ -957,8 +992,10 @@ escribimos nosotros.
 
 `/dia-de-prueba` revisa la admisión apenas se elige el perro y el día, no
 después de tocar una hora. Si falta algo que el dueño arregla solo (vacuna,
-antiparasitario) le abre su ficha ahí mismo para corregir la fecha; si es algo
-que se conversa (peso, castración), le pone el WhatsApp. Y siempre hay un
+antiparasitario) le abre su ficha ahí mismo para corregir la fecha; si pasa
+por la casa (la castración, la sociabilidad), le pone el WhatsApp; y si es
+el peso, le dice que no lo podemos recibir y que corrija la ficha si quedó
+mal anotado, sin WhatsApp. Y siempre hay un
 "Volver a mi cuenta": una pantalla que dice "no puedes" sin decir qué hacer es
 la que ya nos reportaron.
 
@@ -1161,10 +1198,8 @@ portada, con letra chica—.
 El alta pide los datos del dueño y del perro, incluidos los **vencimientos de
 las vacunas**: el día de prueba ya es una jornada completa en la casa con otros
 perros, así que la admisión se aplica igual. Lo único que impide crear la
-cuenta es lo que no tiene vuelta: la esterilización de los machos. Con
-sobrepeso la cuenta se crea igual, el botón dice "Crear cuenta" y no "Crear
-cuenta y agendar", y en vez del calendario va a su cuenta, que explica que lo
-conversamos.
+cuenta es lo que no tiene vuelta: el peso sobre 20 kg y la esterilización
+de los machos (ver "El peso y la castración no tienen excepción").
 
 #### Si no deja crearla, dice por qué
 
@@ -1175,7 +1210,7 @@ lo reportó la dueña el 06-11—. Y la ficha del perro avisaba solo lo
 
 Ahora el toque responde siempre. Si falta algo, abajo del botón aparece
 **todo** lo que falta, separado en "Tus datos", "La ficha de Trufa" y, aparte,
-lo que no tiene vuelta (la castración), y la pantalla baja hasta ahí. Cada
+lo que no tiene vuelta (el peso y la castración), y la pantalla baja hasta ahí. Cada
 grupo trae "Ir a corregirlo", porque el formulario es largo y un campo en
 rojo tres pantallas más arriba no se ve. El aviso se recalcula en cada render:
 se achica a medida que se corrige y desaparece cuando ya se puede crear.
@@ -1515,8 +1550,7 @@ Clientes. Muestra cinco, los más recientes primero, y al aprobar uno sube el
 siguiente. Sirve también para ver al cliente nuevo que se inscribió y no
 agendó, que es alguien a quien escribirle. En los agendados va como enlace
 discreto ("¿Ya era cliente?") y no como botón en cada fila, porque casi
-todos los que agendan son clientes nuevos. Y en la ficha del cliente, junto
-a la habilitación por peso.
+todos los que agendan son clientes nuevos. Y en la ficha del cliente.
 
 En la fila del tablero el botón va **debajo** del texto, no al lado: al lado
 cortaba el nombre del dueño, que es justo como se reconoce a un cliente de
@@ -2766,7 +2800,7 @@ afuera, y se actualiza cuando cambia:
 | Hosting | Proyecto de Vercel **`lapatoteca`**: tiene el dominio y publica `main` como Production. **Plan Pro desde el 16-12-2026**, con un tope de gasto de US$20 que puso la dueña: cada push a cada rama es una publicación que se cobra en minutos de build, así que se sube una vez y a las ramas que hacen falta. |
 | Proyecto viejo | **`lapatoteca-app`** en Vercel quedó sin el dominio y está por borrarse. Ahí vive `lapatoteca-apppruebas.vercel.app`, que apuntaba a `prueba/vista-dueno`. **No se cargan variables ahí.** En una captura de la dueña del 02-12-2026 aparece renombrado **`lapatoteca2-deprecar`**, con sus publicaciones bloqueadas; **sin confirmar** que esté desconectado del repo (paso 10 de "Lo que falta hacer afuera"). |
 | Base y login | Supabase, proyecto `kcxzoesspkggpchvqlnw`, plan Pro (US$25 + IVA al mes, el servidor Micro lo cubre el crédito). |
-| Migraciones corridas | **Las 18**, al 11 de noviembre de 2026 — hasta `20261106120000_lo_que_el_dueno_no_se_salta`, que la dueña corrió el 11-11 en su versión corregida (la del hotel sin descuento por plan) y se verificó desde afuera: `agendar_dia_suelto`, `reservar_hotel` y `comprar_en_tienda` pasaron de `404` a `401`. `cambios_de_agenda` y `planes_y_dia_de_prueba` se verificaron desde afuera después de correrlas: sus seis funciones existen y dan `401` sin sesión. La 16ª la corrió la dueña y la confirmó con la consulta de `pg_proc` (dio `true`). `20261026120000_ubicacion_del_fichaje` y `20261130120000_plan_por_confirmar` **corrieron el 30-11-2026**, verificadas desde afuera por sus columnas: con esas son **las 20**. `20261216120000_tareas_diarias` **corrió el 16-12-2026**, verificada desde afuera por sus dos tablas: son **las 21**. `20261216130000_registros_de_comidas` **corrió ese mismo día**, verificada igual: son **las 22**. Se corren a mano en el editor SQL; no hay integración automática, así que esta línea se actualiza al correr una nueva. |
+| Migraciones corridas | **Las 18**, al 11 de noviembre de 2026 — hasta `20261106120000_lo_que_el_dueno_no_se_salta`, que la dueña corrió el 11-11 en su versión corregida (la del hotel sin descuento por plan) y se verificó desde afuera: `agendar_dia_suelto`, `reservar_hotel` y `comprar_en_tienda` pasaron de `404` a `401`. `cambios_de_agenda` y `planes_y_dia_de_prueba` se verificaron desde afuera después de correrlas: sus seis funciones existen y dan `401` sin sesión. La 16ª la corrió la dueña y la confirmó con la consulta de `pg_proc` (dio `true`). `20261026120000_ubicacion_del_fichaje` y `20261130120000_plan_por_confirmar` **corrieron el 30-11-2026**, verificadas desde afuera por sus columnas: con esas son **las 20**. `20261216120000_tareas_diarias` **corrió el 16-12-2026**, verificada desde afuera por sus dos tablas: son **las 21**. `20261216130000_registros_de_comidas` **corrió ese mismo día**, verificada igual: son **las 22**. `20261225120000_admision_sin_excepciones` es la 23ª y **no ha corrido**: va después de publicar su código. Se corren a mano en el editor SQL; no hay integración automática, así que esta línea se actualiza al correr una nueva. |
 | Confirmación de correo | **Encendida.** Quien se registra recibe un enlace y hasta que no lo abre no tiene sesión. Se apaga en Authentication → Sign In → Email si alguna vez estorba. |
 | Correo saliente | **Resend**, dominio `lapatoteca.cl` verificado (región Brasil). Los tres registros DNS los puso Resend solo, con el *Auto configure* de Vercel. La API key vive en Supabase → Authentication → SMTP, con usuario `resend` y remitente `hola@lapatoteca.cl`. |
 | Buscador de direcciones | Llave de Google Cloud con el correo de la empresa, restringida a los dominios de `lapatoteca.cl`, `*.vercel.app` y `localhost:3000`, y a Maps JavaScript API + Places API (New). |
@@ -2868,6 +2902,7 @@ no tienen un orden que no rompa nada (ver más abajo): el código llegó a
 | `20261130120000_plan_por_confirmar` | `planes.por_confirmar`, `comprar_plan_de_jardin` y `agendar_dia_con_plan` redefinidas y el disparador `confirmar_el_plan_pagado`: el plan comprado no se usa hasta que su cobro se marca pagado. **No está acoplada** y puede ir antes o después de su código (ver "Planes de jardín"). Si alguna vez se vuelve a correr `planes_y_dia_de_prueba` suelto, hay que correr esta después: redefine sus dos funciones | **Corrida el 30-11-2026** por la dueña ("success"), verificada desde afuera: `planes?select=por_confirmar` da `401` y el control `columna_inventada` da `400`. Las dos funciones y el disparador van en el mismo archivo y no se distinguen desde afuera; si hay duda: `select count(*) from pg_trigger where tgname = 'confirmar_el_plan_pagado';` tiene que dar 1 |
 | `20261216120000_tareas_diarias` | Las tablas `tareas_diarias` y `registros_de_tareas_diarias`, sus permisos y el disparador que firma lo marcado. **No está acoplada**: el código viejo no las nombra, así que se corre ANTES de publicar. Sin ella, `/staff/tareas` y `/admin/tareas` dicen que no pudieron cargar y la tarjeta de Hoy no aparece; el resto de la app sigue igual | **Corrida el 16-12-2026** por la dueña, verificada desde afuera: `tareas_diarias` y `registros_de_tareas_diarias` dan `401` con sus columnas, el control `columna_inventada` da `400` y `tabla_inventada` da `404`. Con esta son **las 21** |
 | `20261216130000_registros_de_comidas` | La tabla `registros_de_comidas`, sus permisos, el `unique` de un registro por perro, día y comida, y el disparador que firma lo marcado. **No está acoplada**: el código viejo no la nombra, así que se corre ANTES de publicar. Sin ella la pantalla de comidas muestra igual qué servirle a cada perro y solo esconde los botones de marcar; lo que sí falla es exportar el respaldo desde `/admin/datos`, que recorre todas las tablas | **Corrida el 16-12-2026** por la dueña, verificada desde afuera: `registros_de_comidas` da `401` con sus columnas, el control `columna_inventada` da `400` y `tabla_inventada` da `404`. Con esta son **las 22** |
+| `20261225120000_admision_sin_excepciones` | `revisar_admision` redefinida sin la habilitación por peso ni la edad de castración, y el disparador `solo_se_inscribe_lo_que_se_recibe`, que no deja al dueño inscribir un perro de más de 20 kg ni un macho sin castrar. **No está acoplada, pero tiene orden: se corre DESPUÉS de publicar su código.** El código nuevo ya rechaza esas altas antes de crear la cuenta de acceso; con el código viejo y esta migración, un alta con sobrepeso crearía la cuenta y la ficha del cliente y recién ahí fallaría el perro. Sin ella la app igual aplica la regla; lo que falta es el cierre contra quien escriba con la consola. Si alguna vez se vuelve a correr `lo_que_el_dueno_no_se_salta` suelto, hay que correr esta después | **Sin correr** (escrita el 25-12-2026). Como redefine una función que ya existía, el truco del `401` no la distingue: se comprueba con `select count(*) from pg_trigger where tgname = 'solo_se_inscribe_lo_que_se_recibe';`, que tiene que dar 1 |
 | `20261105120000_traslado_y_paseos` | `servicios.con_regreso`, `servicios.cantidad` y `reservas_hotel.paseos_cortos_contratados`: el traslado de ida y vuelta, los paseos sueltos por cantidad y el paseo de 15 min del hotel. **No está acoplada**: sin ella, agendar un traslado con regreso, un pack de paseos o una reserva con paseo de 15 min falla al guardar (columna que no existe), pero todo lo demás sigue igual, así que se puede correr después de publicar | Corrida el 5-11-2026, verificada desde afuera: las tres columnas dan `401` |
 
 La regla de acá en adelante:
@@ -3208,6 +3243,21 @@ dice "Por kilómetro", "Menos de 10 kg" y "según Waze", y ya no "0 a 5 km".
 **El detalle de los cobros no se pudo verificar desde afuera**: vive en Mi
 cuenta y en `/admin`, que sin sesión no se descargan; lo comprobado es que
 Vercel publicó ese commit. Falta que la dueña lo abra con una cuenta real.
+
+**El 25-12, el peso y la castración sin excepción.** La dueña definió que
+no se aceptan perros de más de 20 kg y que no se registran machos sin
+esterilizar, "no hay opción". Le pregunté tres cosas y contestó: la
+habilitación por peso **se elimina del todo** (los ya habilitados dejan de
+poder reservar), **ningún macho sin castrar** aunque sea cachorro, y el
+tramo de más de 20 kg del Spa **se queda en la tabla**. Ver "El peso y la
+castración no tienen excepción". **En `pruebas` y en la demo; sin publicar
+en producción**: falta su permiso. Trae la migración
+`20261225120000_admision_sin_excepciones`, que va **después** del código.
+1.363 tests y 179 comprobaciones de aislamiento en verde. Lo que hay que
+saber antes de publicar: si en producción hay perros de más de 20 kg o
+machos sin castrar —habilitados antes, o cachorros—, desde ese momento no
+pueden reservar; la consulta para verlos está en el paso 17 de "Lo que
+falta hacer afuera". Lo que ya tengan agendado no se toca.
 
 #### Dónde quedamos (11-11-2026)
 
@@ -3619,6 +3669,14 @@ Lo que una sesión no puede hacer sola. Se tacha acá cuando se hace.
     con `GET /rest/v1/registros_de_comidas?select=fraccion&limit=1`: `401`
     es que existe, `404` que no.
 
+17. **Correr `20261225120000_admision_sin_excepciones` en el editor SQL,
+    DESPUÉS de publicar su código.** Es al revés que las últimas: el
+    código primero. Se confirma con
+    `select count(*) from pg_trigger where tgname = 'solo_se_inscribe_lo_que_se_recibe';`,
+    que tiene que dar 1. Y antes de publicar conviene mirar a quién deja
+    sin poder reservar:
+    `select nombre, peso_kg, sexo, esterilizado from perros where peso_kg > 20 or (sexo = 'macho' and not esterilizado);`.
+
 **Decisiones de producto abiertas:**
 
 - ~~**La tienda nace pagada**~~ — igualada el 6-11-2026 con
@@ -3629,9 +3687,10 @@ Lo que una sesión no puede hacer sola. Se tacha acá cuando se hace.
 - **El sexo quedó fijo para el dueño**, igual que la castración, porque
   decide si a un macho se le exige. Lo decidió una sesión; falta que la dueña
   lo confirme.
-- **Un macho sin castrar sigue sin poder crear la cuenta**, mientras que el
+- ~~**Un macho sin castrar sigue sin poder crear la cuenta**, mientras que el
   sobrepeso sí la deja crear y espera la habilitación. ¿Debería conversarse
-  igual que el peso?
+  igual que el peso?~~ — resuelto por la dueña el 25-12-2026, al revés:
+  ninguno de los dos tiene excepción.
 - **Fotos de productos**: el modelo tiene `imagenUrl`, pero ni el admin ni
   la tienda la usan.
 - ~~**Cancelar tarde un día de prueba ya pagado devuelve el resto**~~ —
@@ -3841,11 +3900,11 @@ selector de ingreso muestra debajo de su nombre.
 | Matías Soto | Dos perros (el segundo con 20%), en el hotel ahora, un saldo de hotel por emitir, una estadía de ocho noches con paseos |
 | Valentina Muñoz | Hotel por confirmar (falta el abono), compra sin pagar, Kira de cumpleaños, Coco con antirrábica y antiparasitario vencidos |
 | Josefa Pérez | Días sueltos, un recargo por decidir, un día cancelado que hay que devolverle (con su cuenta), un baño por confirmar, un WhatsApp que falló |
-| Benjamín Díaz | Plan por confirmar, un ingreso sin reserva sin cobrar, paseos por cobrar, Tobi sin registro de desparasitación, Ramón macho sin castrar |
+| Benjamín Díaz | Plan por confirmar, un ingreso sin reserva sin cobrar, paseos por cobrar, Tobi sin registro de desparasitación, Ramón macho sin castrar (se inscribió de cachorro, antes del 25-12: hoy no puede agendar) |
 | Vicente Contreras | Dos días de prueba que ya pasaron: uno por aprobar y uno al que nadie marcó la llegada ("No llegó") |
 | Antonia Silva | Dos días de prueba que vienen, uno pagado y otro pendiente |
 | Martín Fuentes | Un día de prueba hoy, con el perro en la casa, y un perro recién aprobado sin reservas |
-| Florencia Araya | Un día de prueba rechazado y un perro con sobrepeso esperando la habilitación |
+| Florencia Araya | Un día de prueba rechazado y Zeus, que subió a 24 kg en su ficha: pasa del peso y no puede agendar, sin excepción |
 | Isidora Tapia | La que ya era clienta: aprobada sin día de prueba |
 
 **Y un undécimo que no existe todavía: el cliente nuevo** (16-12, lo pidió

@@ -20,6 +20,7 @@ import {
   resumirAlertas,
   type ClienteConPerros,
 } from "@/lib/servicios/clientes";
+import { impedimentosDeInscripcion } from "@/lib/rules/alta-perro";
 import { cn } from "@/lib/utils";
 
 export default function Clientes() {
@@ -223,10 +224,22 @@ function NuevoCliente({ onListo }: { onListo: () => void }) {
   });
   const [perro, setPerro] = useState({ nombre: "", raza: "", pesoKg: "" });
 
+  const peso = Number(perro.pesoKg.replace(",", "."));
+  // Lo que no deja inscribir a un perro vale también para la casa: no hay
+  // excepción por peso, así que acá tampoco se puede crear uno que pase.
+  // El sexo no se pregunta en este atajo —se completa después en la
+  // ficha—, y un macho sin castrar queda igual sin poder agendar.
+  const impedimentos = perro.nombre.trim()
+    ? impedimentosDeInscripcion({
+        pesoKg: Number.isFinite(peso) ? peso : undefined,
+      })
+    : [];
+
   const puedeGuardar =
     cliente.nombre.trim().length > 0 &&
     cliente.apellido.trim().length > 0 &&
-    cliente.telefono.trim().length > 0;
+    cliente.telefono.trim().length > 0 &&
+    impedimentos.length === 0;
 
   async function guardar() {
     const ahora = new Date().toISOString();
@@ -235,7 +248,6 @@ function NuevoCliente({ onListo }: { onListo: () => void }) {
       const creado = await repo.clientes.crear({ ...cliente, creadoEn: ahora });
 
       if (perro.nombre.trim()) {
-        const peso = Number(perro.pesoKg.replace(",", "."));
         await repo.perros.crear({
           clienteId: creado.id,
           nombre: perro.nombre.trim(),
@@ -310,6 +322,16 @@ function NuevoCliente({ onListo }: { onListo: () => void }) {
               </div>
             ))}
           </div>
+          {impedimentos.map((impedimento) => (
+            <p
+              key={impedimento}
+              role="alert"
+              className="text-destructive flex items-start gap-2 text-sm text-pretty"
+            >
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+              {impedimento}
+            </p>
+          ))}
           <p className="text-muted-foreground text-xs text-pretty">
             Queda pendiente de su día de prueba. Los datos que falten se
             completan después en su ficha.

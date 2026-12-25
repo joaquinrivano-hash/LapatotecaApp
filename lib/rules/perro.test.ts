@@ -7,7 +7,6 @@ import {
   describirAlimentacion,
   describirEdad,
   esCumpleanos,
-  leCorrespondeEstarCastrado,
   sumarMeses,
   vigenciaAntiparasitario,
   vigenciaVacuna,
@@ -105,27 +104,6 @@ describe("vigenciaVacuna", () => {
   it("cuenta desde el día en que se puso", () => {
     expect(vigenciaVacuna("2026-03-10", 12)).toBe("2027-03-10");
     expect(vigenciaVacuna("2026-03-10", 6)).toBe("2026-09-10");
-  });
-});
-
-describe("leCorrespondeEstarCastrado", () => {
-  const HOY = "2026-09-28";
-
-  it("a un cachorro de cuatro meses todavía no", () => {
-    expect(leCorrespondeEstarCastrado("2026-05-28", HOY, 7)).toBe(false);
-  });
-
-  it("desde los siete meses sí", () => {
-    expect(leCorrespondeEstarCastrado("2026-02-28", HOY, 7)).toBe(true);
-  });
-
-  it("justo el día que cumple los siete meses ya cuenta", () => {
-    expect(leCorrespondeEstarCastrado("2026-02-28", "2026-09-28", 7)).toBe(true);
-    expect(leCorrespondeEstarCastrado("2026-02-28", "2026-09-27", 7)).toBe(false);
-  });
-
-  it("sin fecha de nacimiento se asume que ya tiene la edad", () => {
-    expect(leCorrespondeEstarCastrado(undefined, HOY, 7)).toBe(true);
   });
 });
 

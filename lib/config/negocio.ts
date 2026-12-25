@@ -154,17 +154,19 @@ export const NEGOCIO = {
   },
 
   admision: {
-    pesoMaximoKg: 20,
-    /** Las hembras no tienen requisito de esterilización. */
-    esterilizacionObligatoriaEnMachos: true,
     /**
-     * Desde qué edad se exige la castración de los machos.
-     *
-     * Antes de eso el veterinario todavía no la indica, así que rechazar a un
-     * cachorro de cuatro meses sería rechazarlo por algo que ni siquiera
-     * puede hacer.
+     * Sin excepción (lo definió la dueña el 25-12-2026): un perro que pasa
+     * de este peso no se inscribe ni reserva. Hasta ese día Administración
+     * podía habilitarlo mirando al perro.
      */
-    mesesParaExigirCastracion: 7,
+    pesoMaximoKg: 20,
+    /**
+     * Las hembras no tienen requisito de esterilización.
+     *
+     * Para los machos tampoco hay excepción, ni por edad: hasta el
+     * 25-12-2026 no se le exigía al cachorro de menos de 7 meses.
+     */
+    esterilizacionObligatoriaEnMachos: true,
     vacunasObligatorias: ["octuple", "antirrabica", "kc"],
     /**
      * Cuánto dura cada vacuna desde que se pone.
