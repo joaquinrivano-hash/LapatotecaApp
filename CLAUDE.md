@@ -2800,7 +2800,7 @@ afuera, y se actualiza cuando cambia:
 | Hosting | Proyecto de Vercel **`lapatoteca`**: tiene el dominio y publica `main` como Production. **Plan Pro desde el 16-12-2026**, con un tope de gasto de US$20 que puso la dueña: cada push a cada rama es una publicación que se cobra en minutos de build, así que se sube una vez y a las ramas que hacen falta. |
 | Proyecto viejo | **`lapatoteca-app`** en Vercel quedó sin el dominio y está por borrarse. Ahí vive `lapatoteca-apppruebas.vercel.app`, que apuntaba a `prueba/vista-dueno`. **No se cargan variables ahí.** En una captura de la dueña del 02-12-2026 aparece renombrado **`lapatoteca2-deprecar`**, con sus publicaciones bloqueadas; **sin confirmar** que esté desconectado del repo (paso 10 de "Lo que falta hacer afuera"). |
 | Base y login | Supabase, proyecto `kcxzoesspkggpchvqlnw`, plan Pro (US$25 + IVA al mes, el servidor Micro lo cubre el crédito). |
-| Migraciones corridas | **Las 18**, al 11 de noviembre de 2026 — hasta `20261106120000_lo_que_el_dueno_no_se_salta`, que la dueña corrió el 11-11 en su versión corregida (la del hotel sin descuento por plan) y se verificó desde afuera: `agendar_dia_suelto`, `reservar_hotel` y `comprar_en_tienda` pasaron de `404` a `401`. `cambios_de_agenda` y `planes_y_dia_de_prueba` se verificaron desde afuera después de correrlas: sus seis funciones existen y dan `401` sin sesión. La 16ª la corrió la dueña y la confirmó con la consulta de `pg_proc` (dio `true`). `20261026120000_ubicacion_del_fichaje` y `20261130120000_plan_por_confirmar` **corrieron el 30-11-2026**, verificadas desde afuera por sus columnas: con esas son **las 20**. `20261216120000_tareas_diarias` **corrió el 16-12-2026**, verificada desde afuera por sus dos tablas: son **las 21**. `20261216130000_registros_de_comidas` **corrió ese mismo día**, verificada igual: son **las 22**. `20261225120000_admision_sin_excepciones` es la 23ª y **no ha corrido**: va después de publicar su código. Se corren a mano en el editor SQL; no hay integración automática, así que esta línea se actualiza al correr una nueva. |
+| Migraciones corridas | **Las 18**, al 11 de noviembre de 2026 — hasta `20261106120000_lo_que_el_dueno_no_se_salta`, que la dueña corrió el 11-11 en su versión corregida (la del hotel sin descuento por plan) y se verificó desde afuera: `agendar_dia_suelto`, `reservar_hotel` y `comprar_en_tienda` pasaron de `404` a `401`. `cambios_de_agenda` y `planes_y_dia_de_prueba` se verificaron desde afuera después de correrlas: sus seis funciones existen y dan `401` sin sesión. La 16ª la corrió la dueña y la confirmó con la consulta de `pg_proc` (dio `true`). `20261026120000_ubicacion_del_fichaje` y `20261130120000_plan_por_confirmar` **corrieron el 30-11-2026**, verificadas desde afuera por sus columnas: con esas son **las 20**. `20261216120000_tareas_diarias` **corrió el 16-12-2026**, verificada desde afuera por sus dos tablas: son **las 21**. `20261216130000_registros_de_comidas` **corrió ese mismo día**, verificada igual: son **las 22**. `20261225120000_admision_sin_excepciones` es la 23ª y **no ha corrido**: iba después de publicar su código, que salió el 25-12, así que ya se puede. Se corren a mano en el editor SQL; no hay integración automática, así que esta línea se actualiza al correr una nueva. |
 | Confirmación de correo | **Encendida.** Quien se registra recibe un enlace y hasta que no lo abre no tiene sesión. Se apaga en Authentication → Sign In → Email si alguna vez estorba. |
 | Correo saliente | **Resend**, dominio `lapatoteca.cl` verificado (región Brasil). Los tres registros DNS los puso Resend solo, con el *Auto configure* de Vercel. La API key vive en Supabase → Authentication → SMTP, con usuario `resend` y remitente `hola@lapatoteca.cl`. |
 | Buscador de direcciones | Llave de Google Cloud con el correo de la empresa, restringida a los dominios de `lapatoteca.cl`, `*.vercel.app` y `localhost:3000`, y a Maps JavaScript API + Places API (New). |
@@ -2902,7 +2902,7 @@ no tienen un orden que no rompa nada (ver más abajo): el código llegó a
 | `20261130120000_plan_por_confirmar` | `planes.por_confirmar`, `comprar_plan_de_jardin` y `agendar_dia_con_plan` redefinidas y el disparador `confirmar_el_plan_pagado`: el plan comprado no se usa hasta que su cobro se marca pagado. **No está acoplada** y puede ir antes o después de su código (ver "Planes de jardín"). Si alguna vez se vuelve a correr `planes_y_dia_de_prueba` suelto, hay que correr esta después: redefine sus dos funciones | **Corrida el 30-11-2026** por la dueña ("success"), verificada desde afuera: `planes?select=por_confirmar` da `401` y el control `columna_inventada` da `400`. Las dos funciones y el disparador van en el mismo archivo y no se distinguen desde afuera; si hay duda: `select count(*) from pg_trigger where tgname = 'confirmar_el_plan_pagado';` tiene que dar 1 |
 | `20261216120000_tareas_diarias` | Las tablas `tareas_diarias` y `registros_de_tareas_diarias`, sus permisos y el disparador que firma lo marcado. **No está acoplada**: el código viejo no las nombra, así que se corre ANTES de publicar. Sin ella, `/staff/tareas` y `/admin/tareas` dicen que no pudieron cargar y la tarjeta de Hoy no aparece; el resto de la app sigue igual | **Corrida el 16-12-2026** por la dueña, verificada desde afuera: `tareas_diarias` y `registros_de_tareas_diarias` dan `401` con sus columnas, el control `columna_inventada` da `400` y `tabla_inventada` da `404`. Con esta son **las 21** |
 | `20261216130000_registros_de_comidas` | La tabla `registros_de_comidas`, sus permisos, el `unique` de un registro por perro, día y comida, y el disparador que firma lo marcado. **No está acoplada**: el código viejo no la nombra, así que se corre ANTES de publicar. Sin ella la pantalla de comidas muestra igual qué servirle a cada perro y solo esconde los botones de marcar; lo que sí falla es exportar el respaldo desde `/admin/datos`, que recorre todas las tablas | **Corrida el 16-12-2026** por la dueña, verificada desde afuera: `registros_de_comidas` da `401` con sus columnas, el control `columna_inventada` da `400` y `tabla_inventada` da `404`. Con esta son **las 22** |
-| `20261225120000_admision_sin_excepciones` | `revisar_admision` redefinida sin la habilitación por peso ni la edad de castración, y el disparador `solo_se_inscribe_lo_que_se_recibe`, que no deja al dueño inscribir un perro de más de 20 kg ni un macho sin castrar. **No está acoplada, pero tiene orden: se corre DESPUÉS de publicar su código.** El código nuevo ya rechaza esas altas antes de crear la cuenta de acceso; con el código viejo y esta migración, un alta con sobrepeso crearía la cuenta y la ficha del cliente y recién ahí fallaría el perro. Sin ella la app igual aplica la regla; lo que falta es el cierre contra quien escriba con la consola. Si alguna vez se vuelve a correr `lo_que_el_dueno_no_se_salta` suelto, hay que correr esta después | **Sin correr** (escrita el 25-12-2026). Como redefine una función que ya existía, el truco del `401` no la distingue: se comprueba con `select count(*) from pg_trigger where tgname = 'solo_se_inscribe_lo_que_se_recibe';`, que tiene que dar 1 |
+| `20261225120000_admision_sin_excepciones` | `revisar_admision` redefinida sin la habilitación por peso ni la edad de castración, y el disparador `solo_se_inscribe_lo_que_se_recibe`, que no deja al dueño inscribir un perro de más de 20 kg ni un macho sin castrar. **No está acoplada, pero tiene orden: se corre DESPUÉS de publicar su código.** El código nuevo ya rechaza esas altas antes de crear la cuenta de acceso; con el código viejo y esta migración, un alta con sobrepeso crearía la cuenta y la ficha del cliente y recién ahí fallaría el perro. Sin ella la app igual aplica la regla; lo que falta es el cierre contra quien escriba con la consola. Si alguna vez se vuelve a correr `lo_que_el_dueno_no_se_salta` suelto, hay que correr esta después | **Sin correr** (escrita el 25-12-2026; su código se publicó ese mismo día, así que ya le toca). Como redefine una función que ya existía, el truco del `401` no la distingue: se comprueba con `select count(*) from pg_trigger where tgname = 'solo_se_inscribe_lo_que_se_recibe';`, que tiene que dar 1 |
 | `20261105120000_traslado_y_paseos` | `servicios.con_regreso`, `servicios.cantidad` y `reservas_hotel.paseos_cortos_contratados`: el traslado de ida y vuelta, los paseos sueltos por cantidad y el paseo de 15 min del hotel. **No está acoplada**: sin ella, agendar un traslado con regreso, un pack de paseos o una reserva con paseo de 15 min falla al guardar (columna que no existe), pero todo lo demás sigue igual, así que se puede correr después de publicar | Corrida el 5-11-2026, verificada desde afuera: las tres columnas dan `401` |
 
 La regla de acá en adelante:
@@ -3250,14 +3250,19 @@ esterilizar, "no hay opción". Le pregunté tres cosas y contestó: la
 habilitación por peso **se elimina del todo** (los ya habilitados dejan de
 poder reservar), **ningún macho sin castrar** aunque sea cachorro, y el
 tramo de más de 20 kg del Spa **se queda en la tabla**. Ver "El peso y la
-castración no tienen excepción". **En `pruebas` y en la demo; sin publicar
-en producción**: falta su permiso. Trae la migración
-`20261225120000_admision_sin_excepciones`, que va **después** del código.
-1.363 tests y 179 comprobaciones de aislamiento en verde. Lo que hay que
-saber antes de publicar: si en producción hay perros de más de 20 kg o
-machos sin castrar —habilitados antes, o cachorros—, desde ese momento no
-pueden reservar; la consulta para verlos está en el paso 17 de "Lo que
-falta hacer afuera". Lo que ya tengan agendado no se toca.
+castración no tienen excepción". **Publicado el 25-12** (`1b5390b`), con
+su permiso ("Sí, publica"), y verificado desde afuera: en
+`lapatoteca.cl/crear-cuenta` escribir 25 kg muestra "Recibimos perritos de
+hasta 20 kg, así que no podemos inscribirlo", y el pie dice "sin
+excepciones". `main`, `pruebas` y `prueba/demo` quedaron iguales, salvo
+los commits que son solo de este archivo. **Falta la migración**
+`20261225120000_admision_sin_excepciones`, que va después del código: la
+app ya aplica la regla, y la migración es el cierre en la base (paso 17 de
+"Lo que falta hacer afuera"). 1.363 tests y 179 comprobaciones de
+aislamiento en verde. Desde la publicación, los perros de más de 20 kg y
+los machos sin castrar que ya estaban —habilitados antes, o cachorros— no
+pueden reservar; la consulta para verlos está en ese mismo paso. Lo que ya
+tenían agendado no se tocó.
 
 #### Dónde quedamos (11-11-2026)
 
@@ -3669,9 +3674,9 @@ Lo que una sesión no puede hacer sola. Se tacha acá cuando se hace.
     con `GET /rest/v1/registros_de_comidas?select=fraccion&limit=1`: `401`
     es que existe, `404` que no.
 
-17. **Correr `20261225120000_admision_sin_excepciones` en el editor SQL,
-    DESPUÉS de publicar su código.** Es al revés que las últimas: el
-    código primero. Se confirma con
+17. **Correr `20261225120000_admision_sin_excepciones` en el editor SQL.**
+    Iba DESPUÉS de publicar su código, al revés que las últimas, y el
+    código ya se publicó el 25-12: se puede correr. Se confirma con
     `select count(*) from pg_trigger where tgname = 'solo_se_inscribe_lo_que_se_recibe';`,
     que tiene que dar 1. Y antes de publicar conviene mirar a quién deja
     sin poder reservar:
