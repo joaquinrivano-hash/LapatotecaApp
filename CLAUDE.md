@@ -251,9 +251,11 @@ cortes de peso en `NEGOCIO.spa`, y la regla en `lib/rules/servicios.ts`.
   - El afiche dice "por distancia recorrida según Waze": la app cotiza con
     los kilómetros que midió o que escribió el dueño, y el valor lo
     confirma la casa, como en todos los servicios.
-  - **Sin mínimo y sin tope**: el afiche no los define. Un viaje de un
-    kilómetro vale $1.500.
-  - Ida y vuelta son dos viajes de la misma distancia.
+  - **Sin mínimo y sin tope**: el afiche no los define, y la dueña confirmó
+    el 25-12-2026 que no hay cobro mínimo. Un viaje de un kilómetro vale
+    $1.500.
+  - **Se cobra por tramo**, así que ida y vuelta son dos viajes de la misma
+    distancia y valen el doble (confirmado por la dueña el 25-12-2026).
   - El monto se redondea al peso: 4,27 km no dejan un cobro con decimales.
 
 No tocó la base: la cotización de los servicios no se compara en SQL. Un
@@ -3222,8 +3224,9 @@ que en producción no se ve, y entra con la próxima publicación.
 mandó los dos afiches y pidió poner los precios al día: el baño pasó a
 tres tamaños (ver "Servicios spot") y el traslado a un precio por
 kilómetro. **Publicado el 24-12**, con su permiso ("Publica"). No toca la
-base. Quedan dos cosas por confirmar con ella: si el traslado tiene un
-mínimo, y si la ida y vuelta es de verdad el doble.
+base. Las dos cosas que quedaban por confirmar las contestó el 25-12: "se
+cobra por tramo", así que la ida y vuelta es el doble, y no hay cobro
+mínimo. Es lo que ya hacía la app; no hubo que cambiar código.
 
 **El 24-12, el detalle de cada cobro.** La dueña pidió que el cliente
 pueda ver el detalle de lo que se le cobró. Hecho en la pestaña Cobros de
